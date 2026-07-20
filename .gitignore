@@ -1,0 +1,26 @@
+.tests
+.snakemake
+ext
+logs
+.DS_Store
+.temp_dorado_model*
+.vscode
+results/
+resources/tools/*
+resources/models/
+*.bam
+*.pod5
+*.mmi
+.tmp_pod5_v3_v4_migration_*/
+
+# python testing
+__pycache__/
+.coverage
+.pytest_cache/
+.ruff_cache/
+
+# dorado modification-model sentinel
+resources/models/.mod_models_ready
+
+# pixi
+.pixi/

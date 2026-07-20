@@ -1,0 +1,21 @@
+# Test configuration.
+#
+# `samples` points at a TSV with two columns:
+#   - sample_id       a unique id for the sample
+#   - run_directory   path to the sequencing run folder
+#
+# If multiple runs are listed for the same sample_id, their reads are merged
+# before processing.
+samples: config/samples-test.tsv
+
+# output directory for files produced by the pipeline
+output_directory: ".tests/outputs"
+
+# small targeted reference, so the O(n^2) similarity QC is affordable here
+fasta: "resources/ref/test-transcripts.fa"
+
+alignment:
+  mode: "transcriptome"
+
+qc:
+  reference_similarity: true

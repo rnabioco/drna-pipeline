@@ -1,0 +1,11 @@
+# Demux test configuration: WarpDemuX signal-level demultiplexing.
+samples: config/samples-demux-test.yml
+output_directory: ".tests/outputs-demux"
+fasta: "resources/ref/test-transcripts.fa"
+
+alignment:
+  mode: "transcriptome"
+
+warpdemux:
+  enabled: true
+  barcode_kit: "WDX4_rna004_v1_0"

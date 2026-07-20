@@ -1,0 +1,83 @@
+[workspace]
+name = "drna-pipeline"
+version = "0.1.0"
+description = "Snakemake pipeline for analyzing Oxford Nanopore direct RNA (dRNA) sequencing data"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64"]
+
+[dependencies]
+# Core bioinformatics tools
+samtools = "*"
+minimap2 = "*"
+bedtools = "*"
+deeptools = "*"
+pybigwig = "*"
+# Python dependencies
+python = ">=3.10"
+pysam = "*"
+pandas = "*"
+pyarrow = "*"
+numpy = "*"
+gitpython = "*"
+uv = "*"
+parasail-python = "*"
+# Snakemake and workflow
+snakemake = ">=9.17"
+snakefmt = "*"
+snakemake-executor-plugin-lsf = "*"
+snakemake-executor-plugin-slurm = ">=2.5"
+snakemake-executor-plugin-cluster-generic = "*"
+# ONT tools
+libstdcxx-ng = ">=12"
+ont-modkit = ">=0.6.1"
+# Linting tools
+ruff = "*"
+yamllint = "*"
+nvitop = ">=1.6.2,<2"
+# WarpDemuX dependencies (compiled packages best from conda)
+dtaidistance = "*"
+scikit-learn = "*"
+scipy = "*"
+cython = "*"
+catboost = "*"
+ruptures = "*"
+bottleneck = "*"
+
+[activation]
+scripts = ["scripts/setup-env.sh"]
+
+[tasks]
+setup = { cmd = "bash scripts/setup-tools.sh", description = "One-time setup: install dorado, basecalling models, remora, pod5, and WarpDemuX" }
+# Pipeline execution
+dry-run = { cmd = "snakemake -n --configfile=config/config-test.yml", description = "Dry run with test config" }
+test = { cmd = "snakemake --configfile=config/config-test.yml --cores 4", description = "Run pipeline locally with test data" }
+test-lsf = { cmd = "snakemake --configfile=config/config-test.yml --profile=cluster/lsf", description = "Run test pipeline on LSF cluster" }
+test-slurm = { cmd = "snakemake --configfile=config/config-test.yml --profile=cluster/slurm", description = "Run test pipeline on SLURM cluster" }
+clean-test = { cmd = "snakemake clean --configfile=config/config-test.yml --cores 1", description = "Delete large regenerable intermediates for the test run (keeps summaries + final BAM)" }
+# Development
+fmt = { cmd = "snakefmt workflow/Snakefile workflow/rules/*.smk", description = "Format Snakemake files" }
+dag = { cmd = "snakemake --configfile=config/config-test.yml --dag | dot -Tpng > workflow/workflow_dag.png", description = "Generate workflow DAG image" }
+# Linting
+lint-snakefmt = { cmd = "snakefmt --check workflow/", description = "Check Snakemake formatting" }
+lint-python = { cmd = "ruff check workflow/scripts/ && ruff format --check workflow/scripts/", description = "Lint and check Python formatting" }
+lint-yaml = { cmd = "yamllint -d \"{extends: default, rules: {line-length: {max: 120}, document-start: disable}}\" config/", description = "Lint YAML files" }
+# WarpDemuX
+install-warpdemux = { cmd = "bash -c '[ -d resources/tools/WarpDemuX ] || git clone --recursive https://github.com/KleistLab/WarpDemuX.git resources/tools/WarpDemuX' && uv pip install -e resources/tools/WarpDemuX", description = "Clone and install WarpDemuX" }
+dry-run-demux = { cmd = "snakemake -n --configfile=config/config-demux-test.yml", description = "Dry run demux test" }
+
+# Testing feature
+[feature.test]
+platforms = ["linux-64"]
+
+[feature.test.dependencies]
+pytest = "*"
+pytest-cov = "*"
+pysam = "*"
+
+[feature.test.tasks]
+test-unit = { cmd = "pytest tests/unit/ -v --cov=workflow/scripts", description = "Run unit tests with coverage" }
+test-all = { cmd = "pytest tests/ -v --cov=workflow/scripts", description = "Run all tests with coverage" }
+
+[environments]
+default = []
+test = ["test"]

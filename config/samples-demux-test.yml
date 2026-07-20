@@ -1,0 +1,6 @@
+runs:
+  - path: .tests/pooled_run
+    barcode_kit: "WDX4_rna004_v1_0"
+    samples:
+      demux_sample_a: "barcode04"
+      demux_sample_b: "barcode05"

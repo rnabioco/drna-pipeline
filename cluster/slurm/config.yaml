@@ -1,0 +1,92 @@
+# Snakemake Slurm Executor Profile Configuration
+# ================================================
+# Usage: snakemake --profile cluster/slurm
+#
+# Customize slurm_partition, slurm_account, and slurm-logdir for your cluster
+
+executor: slurm
+jobs: 100
+latency-wait: 60
+
+rerun-incomplete: true
+keep-going: true
+printshellcmds: true
+show-failed-logs: true
+
+# Slurm-specific settings
+slurm-logdir: "logs/slurm"
+slurm-keep-successful-logs: false
+slurm-delete-logfiles-older-than: 10
+# NOTE: no profile-wide slurm-qos here. The executor plugin appends
+# settings.slurm-qos *after* any per-rule `qos` resource, so a global
+# value here silently overrides (or, if passed via slurm_extra, is
+# outright rejected by) per-rule QOS overrides. Rules without an explicit
+# `qos` resource just get the partition's default QOS.
+
+# Default resources (CPU)
+default-resources:
+  slurm_partition: rna
+  slurm_account: rbi
+  runtime: "2h"
+  mem_mb: 8000
+  cpus_per_task: 1
+
+# Rule-specific resource overrides
+set-resources:
+  # GPU-accelerated basecalling
+  rebasecall:
+    slurm_partition: gpu
+    slurm_account: gpu_rbi
+    gres: "gpu:1"
+    runtime: "16h"
+    mem_mb: 48000
+    cpus_per_task: 4
+
+  # Tag transfer
+  inject_ubam_tags:
+    runtime: "6h"
+    mem_mb: 48000
+    cpus_per_task: 4
+
+  # Alignment
+  minimap2_align:
+    runtime: "12h"
+    mem_mb: 96000
+    cpus_per_task: 16
+
+  minimap2_index:
+    runtime: "1h"
+    mem_mb: 32000
+    cpus_per_task: 8
+
+  # Signal / modification extraction
+  remora_signal_stats:
+    runtime: "3h"
+    mem_mb: 24000
+    cpus_per_task: 4
+
+  modkit_extract_calls:
+    runtime: "6h"
+    mem_mb: 48000
+    cpus_per_task: 4
+
+  modkit_extract_full:
+    runtime: "6h"
+    mem_mb: 48000
+    cpus_per_task: 4
+
+  # WarpDemuX rules
+  split_pod5:
+    runtime: "4h"
+    mem_mb: 32000
+    cpus_per_task: 2
+
+  warpdemux:
+    runtime: "6h"
+    mem_mb: 32000
+    cpus_per_task: 16
+
+  parse_warpdemux:
+    runtime: "1h"
+    mem_mb: 8000
+    cpus_per_task: 1
