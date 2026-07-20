@@ -31,8 +31,11 @@ onstart:
                 text=True,
                 timeout=10,
             )
-            installed = result.stderr.strip()
-            if installed and installed != DORADO_VERSION:
+            # dorado prints the version to stdout (e.g. "1.4.0+ba44a013");
+            # stderr only carries diagnostic log lines.
+            installed = result.stdout.strip()
+            base_version = installed.split("+", 1)[0]
+            if installed and base_version != DORADO_VERSION:
                 logger.warning(
                     f"Installed dorado ({installed}) does not match "
                     f"config dorado_version ({DORADO_VERSION}). "
