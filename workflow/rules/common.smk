@@ -71,6 +71,14 @@ def get_reference():
     return os.path.join(outdir, "reference", "reference.fa")
 
 
+def get_similarity_max_mismatch():
+    """Hamming distance for collapsing near-identical reference sequences.
+
+    0 collapses exact duplicates only, which is lossless.
+    """
+    return config.get("qc", {}).get("reference_similarity_max_mismatch", 0)
+
+
 def get_alignment_mode():
     """Alignment mode: 'transcriptome' (default) or 'genome'."""
     mode = config.get("alignment", {}).get("mode", "transcriptome")

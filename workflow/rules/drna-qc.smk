@@ -75,15 +75,29 @@ rule compute_reference_similarity:
         fasta=get_reference(),
     output:
         matrix=os.path.join(outdir, "summary", "qc", "reference_similarity.tsv"),
+        clusters=os.path.join(
+            outdir, "summary", "qc", "reference_similarity.clusters.tsv"
+        ),
     log:
         os.path.join(outdir, "logs", "qc", "reference_similarity.log"),
+    # Only ~1.5x from threading even at 16 cores: parasail is a ctypes binding
+    # that holds the GIL during marshalling, and the TSV write is serial. The
+    # real win is collapsing duplicates, so do not over-request cores here.
+    threads: 4
+    resources:
+        mem_mb=8000,
+        runtime=120,
     params:
         src=SCRIPT_DIR,
+        max_mismatch=get_similarity_max_mismatch(),
     shell:
         """
         python {params.src}/compute_seq_similarity.py \
             {input.fasta} \
             {output.matrix} \
+            --threads {threads} \
+            --max-mismatch {params.max_mismatch} \
+            --clusters {output.clusters} \
             2>&1 | tee {log}
         """
 

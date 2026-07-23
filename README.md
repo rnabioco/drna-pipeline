@@ -98,9 +98,13 @@ Off by default because they are expensive or large:
 
 - `modkit.extract_calls` / `modkit.extract_full` — per-read modification calls
 - `remora_kmer_table` — set to a kmer level table path to emit per-read signal metrics
-- `qc.reference_similarity` — all-vs-all reference similarity. O(n²) in the number
-  of reference sequences: fine for a small targeted reference, infeasible for a
-  whole transcriptome.
+- `qc.reference_similarity` — all-vs-all reference similarity. Identical sequences
+  are collapsed before aligning, but the work is still O(n²) in the number of
+  *distinct* reference sequences: fine for a small targeted reference, infeasible
+  for a whole transcriptome. `qc.reference_similarity_max_mismatch` additionally
+  collapses near-identical sequences by Hamming distance (lossy — the matrix is
+  reported over cluster representatives, with membership in
+  `summary/qc/reference_similarity.clusters.tsv`).
 
 ## Disk management
 

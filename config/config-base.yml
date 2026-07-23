@@ -56,10 +56,17 @@ modkit:
 
 # Optional QC steps
 qc:
-  # All-vs-all pairwise reference similarity. O(n^2) in the number of reference
-  # sequences — enable only for small targeted references, never a whole
-  # transcriptome.
+  # All-vs-all pairwise reference similarity. Identical sequences are collapsed
+  # before aligning, but the work is still O(n^2) in the number of DISTINCT
+  # reference sequences — enable only for small targeted references, never a
+  # whole transcriptome.
   reference_similarity: false
+  # Additionally collapse sequences within this Hamming distance of a cluster
+  # representative. 0 keeps only the lossless exact-duplicate collapse. Values
+  # above 0 are lossy: the matrix is reported over representatives, with
+  # membership recorded in reference_similarity.clusters.tsv. Hamming distance
+  # requires equal lengths, so sequences differing by an indel never collapse.
+  reference_similarity_max_mismatch: 0
 
 # Optional: provide a kmer table to extract per-read signal metrics using remora.
 # Set to a path (e.g. "resources/kmers/9mer_levels_v1.txt") to enable.
