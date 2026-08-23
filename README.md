@@ -22,8 +22,11 @@ POD5 files
   -> finalize_bam          bam/final/{sample}/{sample}.bam
 ```
 
-Downstream of the final BAM: modkit pileups, coverage bedGraphs, base calling
-error frequencies, alignment stats, and an optional Squiggy session file.
+Downstream of the final BAM: modkit pileups and per-sample modification
+summaries, coverage bedGraphs, base calling error frequencies, alignment stats,
+read length/quality/completeness distributions, a read attrition table, and an
+optional Squiggy session file. QC reports are rendered separately with quarto —
+see [QC reports](#qc-reports).
 
 With `warpdemux.enabled: true`, signal-level demultiplexing runs first and splits
 the POD5 per sample before basecalling.
@@ -49,6 +52,27 @@ pixi run test-lsf                                   # LSF
 # directly
 pixi run snakemake --configfile=config/my-run.yml --cores 8
 ```
+
+## QC reports
+
+Reports are quarto documents rendered from the summary tables. They live in a
+separate `report` pixi environment: quarto plus the R stack is several hundred
+MB, and no compute node running the pipeline needs any of it.
+
+```bash
+pixi install -e report          # one-time, downloads quarto + R
+pixi run -e report render-qc    # renders for the test config
+
+pixi run -e report snakemake render_all_qc_reports \
+    --configfile=config/my-run.yml --cores 1
+```
+
+Produces `reports/qc_report.html` (and `reports/reference_similarity.html` when
+that QC is enabled) under `output_directory`. Every section guards on its inputs,
+so a partial run renders with the missing sections noted rather than failing.
+
+Point `report.custom_include` at a `.qmd` file to append your own analysis to the
+end of the report.
 
 ## Configuration
 
@@ -96,11 +120,18 @@ runs:
 
 Off by default because they are expensive or large:
 
-- `modkit.extract_calls` / `modkit.extract_full` — per-read modification calls
+- `modkit.extract` — per-read modification tables. A list, empty by default;
+  accepts `calls` (one row per passing call) and `full` (one row per read x
+  position, pre-threshold). These are two to three orders of magnitude larger
+  than the pileup, so reach for them when you have a genuinely per-read question.
+  The always-on `mod_summary.tsv` plus the pileup cover the rest.
 - `remora_kmer_table` — set to a kmer level table path to emit per-read signal metrics
-- `qc.reference_similarity` — all-vs-all reference similarity. O(n²) in the number
-  of reference sequences: fine for a small targeted reference, infeasible for a
-  whole transcriptome.
+- `qc.reference_similarity` — all-vs-all reference similarity. Identical sequences
+  are collapsed first, but the work is still quadratic in the number of *distinct*
+  sequences, so it is additionally skipped above
+  `qc.reference_similarity_max_seqs` (default 2000). Set
+  `qc.reference_similarity_max_mismatch` to collapse near-identical sequences too
+  and lift that guard.
 
 ## Disk management
 
@@ -120,12 +151,24 @@ snakemake clean --configfile=config/my-run.yml --cores 1
 Per sample, under `output_directory`:
 
 - `bam/final/{sample}/{sample}.bam` — aligned reads with MM/ML modification tags
-- `summary/modkit/{sample}/{sample}.pileup.bed.gz` — per-position modification pileup
+- `summary/modkit/{sample}/{sample}.pileup.bed.gz` (+ `.tbi`) — per-position
+  modification pileup, bgzf-compressed and tabix-indexed
+- `summary/modkit/{sample}/{sample}.mod_summary.tsv` — per-sample modification
+  totals and call rates
 - `summary/tables/{sample}/{sample}.{counts,cpm}.bg.gz` — coverage bedGraphs
 - `summary/tables/{sample}/{sample}.bcerror.tsv.gz` — base calling error frequencies
-- `summary/tables/{sample}/{sample}.align_stats.tsv.gz` — read counts per stage
+- `summary/tables/{sample}/{sample}.align_stats.tsv.gz` — read counts per stage,
+  including `mod_tagged` (reads that still carry an `MM` tag)
+- `summary/tables/{sample}/{sample}.read_qc.tsv.gz` — binned distributions of read
+  length, aligned fraction, MAPQ, Q score, transcript coverage and poly(A) length
+- `summary/tables/{sample}/{sample}.transcript_coverage.tsv.gz` — per transcript:
+  reads, mean covered fraction, and the fraction of reads reaching each end
+  (transcriptome mode only)
+- `summary/tables/{sample}/{sample}.samtools_stats.txt.gz` — `samtools stats` output
 
 Pipeline-level:
 
+- `summary/read_attrition.tsv.gz` — where every read was lost, one row per gate
+- `reports/qc_report.html` — rendered separately, see [QC reports](#qc-reports)
 - `squiggy-session.json` — session file for loading samples in Squiggy/Positron
 - `manifest.json` — config, tool versions, and git provenance for the run

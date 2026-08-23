@@ -46,10 +46,13 @@ workflow/
 │   ├── common.smk                  # sample parsing, reference/alignment helpers, cleanup tiers, outputs
 │   ├── drna-reference.smk          # symlink + index the reference (link_reference, minimap2_index)
 │   ├── drna-process.smk            # merge → rebasecall → fastq → minimap2 → inject tags → finalize
-│   ├── drna-modifications.smk      # modkit pileup/extract, coverage
-│   ├── drna-qc.smk                 # base calling error, align stats, similarity, signal metrics
+│   ├── drna-modifications.smk      # modkit pileup/summary/extract, coverage
+│   ├── drna-qc.smk                 # bcerror, align stats, read QC, samtools stats, attrition, similarity
+│   ├── drna-report.smk             # quarto QC reports (never in `rule all`; needs the `report` env)
 │   ├── demux.smk                   # WarpDemuX (loaded only when warpdemux.enabled)
 │   └── clean.smk                   # on-demand cleanup of intermediates
+├── report/qc-report.qmd            # combined QC report
+├── qc/reference-similarity.qmd     # standalone similarity deep-dive
 └── scripts/                        # python helpers called by rules
 ```
 
@@ -63,6 +66,21 @@ POD5 → merge_pods → rebasecall (dorado) → ubam_to_fastq → minimap2_align
 `finalize_bam` takes the tag-injected BAM directly — there is no classification
 or adapter stage between alignment and the final output. Every downstream
 analysis rule consumes `bam/final/{sample}/{sample}.bam`.
+
+### modkit
+
+All modkit invocations target **0.6.4** (`ont-modkit >=0.6.1`). Its CLI differs
+from 0.4.x in ways that bite: `--only-tabs` no longer exists (all-tab output is
+the default), `--bgzf` writes Tabix-ready output directly, `--mapped`/`--pass`
+are now `--mapped-only`/`--pass-only`, and `pileup --edge-filter` additionally
+requires `--modified-bases`. That last one is why `modkit.edge_filter` applies to
+the extract tables but NOT the pileup — enabling it there would silently restrict
+the pileup to only the enumerated modifications. Do not "fix" that asymmetry
+without declaring the mod codes.
+
+`modkit.extract` is a list (`[]`, `[calls]`, `[full]`, or both), not the pair of
+booleans it used to be; the old `extract_calls`/`extract_full` keys are a hard
+error. One rule, `modkit_extract`, serves both via a `{mode}` wildcard.
 
 ### Alignment
 
@@ -86,8 +104,9 @@ there. Downstream rules always reference `get_reference()`.
 - run configs override and must set `samples`, `output_directory`, `fasta`
 - `config/README.md` — cleanup tiers and `reuse_outputs_from`
 
-Opt-in outputs (off by default; expensive or large): `modkit.extract_calls`,
-`modkit.extract_full`, `remora_kmer_table`, `qc.reference_similarity`.
+Opt-in outputs (off by default; expensive or large): `modkit.extract`,
+`remora_kmer_table`, `qc.reference_similarity` (additionally size-guarded by
+`qc.reference_similarity_max_seqs`; see `want_reference_similarity()`).
 
 ## Development
 
@@ -98,17 +117,31 @@ pixi run lint-yaml
 ```
 
 - Processing rules → `drna-process.smk`; modification/coverage → `drna-modifications.smk`;
-  QC/stats → `drna-qc.smk`; helpers → `common.smk`; python → `workflow/scripts/`.
+  QC/stats → `drna-qc.smk`; report rendering → `drna-report.smk`; helpers →
+  `common.smk`; python → `workflow/scripts/`.
 - Update `pipeline_outputs()` in `common.smk` when a rule produces a new final output.
 - The pipeline tracks the git commit for reproducibility (`get_pipeline_commit()`).
+- Report rules must stay out of `pipeline_outputs()`: they need the `report` pixi
+  environment (quarto + R), which the default environment deliberately lacks.
+
+```bash
+pixi run -e report render-qc   # render QC reports for the test config
+```
 
 ## Key outputs
 
 Per sample under `output_directory`:
 - `bam/final/{sample}/{sample}.bam` — aligned reads with MM/ML modification tags
-- `summary/modkit/{sample}/{sample}.pileup.bed.gz` — modification pileup
+- `summary/modkit/{sample}/{sample}.pileup.bed.gz` (+ `.tbi`) — modification pileup
+- `summary/modkit/{sample}/{sample}.mod_summary.tsv` — per-sample mod totals
 - `summary/tables/{sample}/{sample}.{counts,cpm}.bg.gz` — coverage
 - `summary/tables/{sample}/{sample}.bcerror.tsv.gz` — base calling errors
 - `summary/tables/{sample}/{sample}.align_stats.tsv.gz` — per-stage read counts
+- `summary/tables/{sample}/{sample}.read_qc.tsv.gz` — length/quality/completeness
+  distributions
+- `summary/tables/{sample}/{sample}.transcript_coverage.tsv.gz` — per-transcript
+  completeness (transcriptome mode only)
+- `summary/tables/{sample}/{sample}.samtools_stats.txt.gz` — `samtools stats`
 
-Pipeline-level: `squiggy-session.json`, `manifest.json`.
+Pipeline-level: `summary/read_attrition.tsv.gz`, `squiggy-session.json`,
+`manifest.json`, and `reports/qc_report.html` when rendered.
