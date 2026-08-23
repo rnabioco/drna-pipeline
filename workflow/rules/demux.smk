@@ -207,11 +207,17 @@ rule parse_warpdemux:
         predictions[["read_id", "predicted_barcode"]].to_csv(
             output.mapping, sep="\t", index=False, compression="gzip"
         )
-        # Write summary statistics
+        # Write summary statistics. The `pct` column matches the schema the
+        # aa-tRNA-seq pipeline's demux backends emit, so read_attrition.py and
+        # the QC report read one format regardless of which pipeline wrote it.
         summary_data = (
             predictions.groupby("predicted_barcode")
             .size()
             .reset_index(name="n_reads")
+        )
+        total = summary_data["n_reads"].sum()
+        summary_data["pct"] = (
+            (100 * summary_data["n_reads"] / total).round(2) if total else 0.0
         )
         summary_data.to_csv(
             output.summary, sep="\t", index=False, compression="gzip"

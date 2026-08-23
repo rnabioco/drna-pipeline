@@ -1,0 +1,765 @@
+---
+title: "dRNA-seq QC Report"
+author: "drna-pipeline"
+date: today
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+    toc: true
+    toc-depth: 3
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+params:
+  config_file: "config/config-test.yml"
+  pileup_max_mb: 200
+---
+
+## Pipeline Overview
+
+```{mermaid}
+flowchart LR
+  A[POD5] --> B[Merge POD5s]
+  B --> C[Rebasecall<br>dorado + mod models]
+  C --> D[FASTQ]
+  D --> E[Align<br>minimap2]
+  E --> F[Inject MM/ML tags<br>from uBAM]
+  F --> G[Final BAM]
+  G --> H[modkit<br>pileup + summary]
+  G --> I[Coverage<br>bedgraphs]
+  G --> J[QC tables]
+```
+
+```{r}
+#| label: setup
+#| include: false
+
+library(tidyverse)
+library(gt)
+library(fs)
+library(scales)
+library(yaml)
+library(cowplot)
+library(jsonlite)
+library(ComplexHeatmap)
+library(circlize)
+
+config <- read_yaml(params$config_file)
+output_dir <- fs::path_abs(config$output_directory, start = dirname(params$config_file))
+
+alignment_mode <- config$alignment$mode %||% "transcriptome"
+is_transcriptome <- identical(alignment_mode, "transcriptome")
+full_length_tol <- config$qc$full_length_tolerance %||% 50
+
+# Parse samples. Both formats the pipeline accepts are handled here, matching
+# parse_samples() in common.smk: YAML carries barcodes, TSV does not.
+if (is.null(config$samples)) stop("No samples defined in config file")
+
+samples_path <- fs::path_abs(config$samples, start = dirname(params$config_file))
+
+if (fs::path_ext(samples_path) %in% c("yml", "yaml")) {
+  samples_config <- read_yaml(samples_path)
+  sample_metadata <- samples_config$runs |>
+    purrr::map_dfr(function(run) {
+      purrr::imap_dfr(run$samples, function(barcode, name) {
+        tibble(
+          sample = name,
+          barcode = barcode %||% NA_character_,
+          run_path = run$path,
+          run_id = basename(sub("/$", "", run$path)),
+          barcode_kit = run$barcode_kit %||% NA_character_
+        )
+      })
+    })
+} else {
+  sample_metadata <- read_tsv(
+    samples_path,
+    col_names = c("sample", "run_path"), comment = "#", show_col_types = FALSE
+  ) |>
+    mutate(run_path = fs::path_abs(run_path, start = dirname(samples_path))) |>
+    group_by(sample) |>
+    summarise(run_path = paste(run_path, collapse = "; "), .groups = "drop") |>
+    mutate(barcode = NA_character_, run_id = NA_character_,
+           barcode_kit = NA_character_)
+}
+
+sample_list <- sample_metadata$sample
+
+# Explicit ordering from config, with anything unlisted appended
+if (!is.null(config$report$sample_order) && length(config$report$sample_order)) {
+  sample_list <- c(
+    intersect(config$report$sample_order, sample_list),
+    setdiff(sample_list, config$report$sample_order)
+  )
+}
+sample_metadata <- sample_metadata |>
+  mutate(sample = factor(sample, levels = sample_list)) |>
+  arrange(sample)
+
+# Read a per-sample table, tolerating absence. Every section guards on the
+# result being non-empty rather than assuming an optional output ran, so a
+# report renders from a partial run instead of erroring on the first gap.
+read_per_sample <- function(subdir, suffix, ...) {
+  map_dfr(sample_list, function(s) {
+    p <- fs::path(output_dir, "summary", subdir, s, paste0(s, suffix))
+    if (!fs::file_exists(p)) return(tibble())
+    read_tsv(p, show_col_types = FALSE, ...) |> mutate(sample = s)
+  }) |>
+    (\(d) if (nrow(d)) mutate(d, sample = factor(sample, levels = sample_list)) else d)()
+}
+
+sample_palette <- scales::hue_pal()(length(sample_list))
+names(sample_palette) <- sample_list
+
+theme_qc <- function() {
+  theme_minimal_hgrid(font_size = 11) +
+    theme(strip.background = element_blank(),
+          strip.text = element_text(face = "bold"))
+}
+```
+
+```{r}
+#| label: load-data
+#| include: false
+
+align_stats_all <- read_per_sample("tables", ".align_stats.tsv.gz")
+read_qc_all     <- read_per_sample("tables", ".read_qc.tsv.gz")
+transcripts_all <- read_per_sample("tables", ".transcript_coverage.tsv.gz")
+bcerror_all     <- read_per_sample("tables", ".bcerror.tsv.gz")
+
+# `modkit summary --tsv` is a HEADERLESS key/value table -- `mod_bases\tA`,
+# `A_pass_frac_modified_a\t0.031`, and so on -- not a rectangular table with a
+# header row. Reading it with default col_names silently promotes the first
+# metric to a column name and drops it.
+mod_summary_all <- map_dfr(sample_list, function(s) {
+  p <- fs::path(output_dir, "summary", "modkit", s, paste0(s, ".mod_summary.tsv"))
+  if (!fs::file_exists(p)) return(tibble())
+  read_tsv(p, col_names = c("metric", "value"), col_types = "cc",
+           comment = "#") |>
+    mutate(sample = s)
+}) |>
+  (\(d) if (nrow(d)) mutate(d, sample = factor(sample, levels = sample_list)) else d)()
+
+attrition_path <- fs::path(output_dir, "summary", "read_attrition.tsv.gz")
+attrition <- if (fs::file_exists(attrition_path)) {
+  read_tsv(attrition_path, show_col_types = FALSE)
+} else {
+  tibble()
+}
+
+similarity_path <- fs::path(output_dir, "summary", "qc", "reference_similarity.tsv")
+similarity_matrix <- NULL
+if (fs::file_exists(similarity_path)) {
+  sim_df <- read_tsv(similarity_path, show_col_types = FALSE)
+  similarity_matrix <- as.matrix(sim_df[, -1])
+  rownames(similarity_matrix) <- sim_df[[1]]
+}
+
+manifest_path <- fs::path(output_dir, "manifest.json")
+manifest <- if (fs::file_exists(manifest_path)) {
+  jsonlite::fromJSON(manifest_path)
+} else {
+  NULL
+}
+
+# `metric` values written by read_qc.py, with display labels and the unit the
+# bin edge is in. Kept in one place so every distribution facet agrees.
+metric_labels <- c(
+  read_length        = "Read length (nt)",
+  aligned_length     = "Aligned length (nt)",
+  aligned_frac       = "Aligned fraction of read (%)",
+  mapq               = "MAPQ",
+  mean_qscore        = "Mean read Q score",
+  ref_coverage_frac  = "Fraction of transcript covered (%)",
+  dist_from_5p       = "Distance from transcript 5' end (nt)",
+  dist_from_3p       = "Distance from transcript 3' end (nt)",
+  polya_length       = "Poly(A) length (nt)"
+)
+
+plot_metric <- function(metric, log_x = FALSE) {
+  d <- read_qc_all |> filter(metric == !!metric)
+  if (!nrow(d)) return(NULL)
+  p <- ggplot(d, aes(x = bin, y = count, colour = sample)) +
+    geom_step(direction = "mid", linewidth = 0.6) +
+    scale_colour_manual(values = sample_palette) +
+    scale_y_continuous(labels = label_number(scale_cut = cut_short_scale())) +
+    labs(x = metric_labels[[metric]] %||% metric, y = "Reads", colour = "Sample") +
+    theme_qc()
+  if (log_x) p <- p + scale_x_log10(labels = label_number(scale_cut = cut_short_scale()))
+  p
+}
+
+# Weighted quantile over a histogram, so summary statistics come from the same
+# binned data the plots show rather than from a second pass over the BAM.
+hist_quantile <- function(bins, counts, p) {
+  o <- order(bins)
+  bins <- bins[o]; counts <- counts[o]
+  cum <- cumsum(counts) / sum(counts)
+  bins[which(cum >= p)[1]]
+}
+```
+
+This report covers **`r length(sample_list)` sample(s)** (`r paste(sample_list, collapse = ", ")`)
+aligned in **`r alignment_mode`** mode. See [Sample Details](#sample-details) and
+[Pipeline Manifest](#pipeline-manifest) for provenance.
+
+## Read Attrition
+
+Where every read that came off the flowcell ended up. Each row is one gate; a
+loss that is not explained by the `reason` column is worth chasing.
+
+```{r}
+#| label: attrition-table
+if (!nrow(attrition)) {
+  cat("`summary/read_attrition.tsv.gz` not found — run the pipeline to generate it.")
+} else {
+  attrition |>
+    mutate(across(c(entered, retained, lost), as.numeric)) |>
+    gt() |>
+    tab_header(title = "Read attrition") |>
+    fmt_number(c(entered, retained, lost), decimals = 0, use_seps = TRUE) |>
+    fmt_number(pct_lost, decimals = 2) |>
+    cols_label(from_stage = "From", to_stage = "To", entered = "Entered",
+               retained = "Retained", lost = "Lost", pct_lost = "% lost",
+               reason = "Reason") |>
+    # A gate losing >5% is not automatically wrong -- alignment legitimately
+    # drops reads -- but it is the threshold worth looking at every run.
+    tab_style(
+      style = cell_fill(color = "#fde0dd"),
+      locations = cells_body(rows = pct_lost > 5)
+    ) |>
+    tab_options(table.font.size = pct(90))
+}
+```
+
+```{r}
+#| label: fig-attrition-waterfall
+#| fig-width: 8
+#| fig-height: 3.5
+if (nrow(attrition)) {
+  stages <- c(attrition$from_stage[1], attrition$to_stage)
+  counts <- c(attrition$entered[1], attrition$retained)
+  tibble(stage = factor(stages, levels = stages), reads = as.numeric(counts)) |>
+    ggplot(aes(x = stage, y = reads)) +
+    geom_col(fill = "#4C72B0", width = 0.65) +
+    geom_text(aes(label = label_number(scale_cut = cut_short_scale(),
+                                       accuracy = 0.1)(reads)),
+              vjust = -0.4, size = 3) +
+    scale_y_continuous(labels = label_number(scale_cut = cut_short_scale()),
+                       expand = expansion(mult = c(0, 0.15))) +
+    labs(x = NULL, y = "Reads retained") +
+    theme_qc() +
+    theme(axis.text.x = element_text(angle = 30, hjust = 1))
+}
+```
+
+::: {.callout-note}
+`basecalled` can legitimately exceed the stage before it: dorado splits
+concatemers into sub-reads with fresh read IDs. A *negative* loss of a few
+tenths of a percent is normal. A sharply negative one is not, and points at
+POD5s with non-uniform signal batches, which dorado reads short without
+erroring.
+:::
+
+## Alignment Summary
+
+```{r}
+#| label: align-stats-table
+if (!nrow(align_stats_all)) {
+  cat("No align_stats tables found.")
+} else {
+  align_stats_all |>
+    mutate(info = factor(info, levels = c("unmapped", "aligned", "final",
+                                          "mod_tagged"))) |>
+    arrange(sample, info) |>
+    select(sample, stage = info, n_reads, pct_mapped, mean_length,
+           median_length, mean_base_quality, mean_MAPQ) |>
+    gt(groupname_col = "sample") |>
+    tab_header(title = "Per-stage read statistics") |>
+    fmt_number(n_reads, decimals = 0, use_seps = TRUE) |>
+    fmt_number(c(pct_mapped, mean_length, median_length, mean_base_quality,
+                 mean_MAPQ), decimals = 1) |>
+    cols_label(stage = "Stage", n_reads = "Reads", pct_mapped = "% mapped",
+               mean_length = "Mean len", median_length = "Median len",
+               mean_base_quality = "Mean Q", mean_MAPQ = "Mean MAPQ") |>
+    tab_options(table.font.size = pct(85))
+}
+```
+
+::: {.callout-important}
+`mod_tagged` counts reads in the final BAM carrying an `MM` tag. It should equal
+`final`. If it is lower, dorado's modification calls did not survive the FASTQ
+round-trip for those reads, and every modification output is computed over the
+remainder only — silently, since `modkit pileup` on an untagged BAM exits 0.
+:::
+
+## Read Length and Quality
+
+```{r}
+#| label: fig-read-length
+#| fig-width: 9
+#| fig-height: 3.2
+p <- plot_metric("read_length", log_x = TRUE)
+if (is.null(p)) cat("No read_qc tables found.") else p
+```
+
+```{r}
+#| label: fig-qual-mapq
+#| fig-width: 9
+#| fig-height: 3.2
+plots <- compact(list(plot_metric("mean_qscore"), plot_metric("mapq")))
+if (length(plots)) plot_grid(plotlist = plots, nrow = 1)
+```
+
+```{r}
+#| label: fig-aligned-frac
+#| fig-width: 9
+#| fig-height: 3.2
+p <- plot_metric("aligned_frac")
+if (!is.null(p)) {
+  p + labs(subtitle = "Aligned query bases as a percentage of read length; a left tail is soft clipping")
+}
+```
+
+```{r}
+#| label: read-length-summary
+if (nrow(read_qc_all)) {
+  read_qc_all |>
+    filter(metric %in% c("read_length", "aligned_frac", "mean_qscore", "mapq")) |>
+    group_by(sample, metric) |>
+    summarise(
+      n = sum(count),
+      q25 = hist_quantile(bin, count, 0.25),
+      median = hist_quantile(bin, count, 0.50),
+      q75 = hist_quantile(bin, count, 0.75),
+      .groups = "drop"
+    ) |>
+    mutate(metric = recode(metric, !!!metric_labels)) |>
+    gt(groupname_col = "sample") |>
+    tab_header(title = "Distribution summary",
+               subtitle = "Quantiles computed over the binned distributions") |>
+    fmt_number(n, decimals = 0, use_seps = TRUE) |>
+    fmt_number(c(q25, median, q75), decimals = 0) |>
+    cols_label(metric = "Metric", n = "Reads") |>
+    tab_options(table.font.size = pct(85))
+}
+```
+
+```{r}
+#| label: fig-polya
+#| fig-width: 9
+#| fig-height: 3.2
+p <- plot_metric("polya_length")
+if (is.null(p)) {
+  cat("No `pt` tags in the final BAM: poly(A) estimation is off.",
+      "Add `--estimate-poly-a` to `opts.dorado` to enable it.")
+} else {
+  p
+}
+```
+
+## Transcript Coverage
+
+```{r}
+#| label: coverage-guard
+#| results: asis
+if (!is_transcriptome) {
+  cat("::: {.callout-note}\n",
+      "Alignment mode is `genome`, so reference-relative metrics are not",
+      "reported: a contig is a chromosome, and the distance from its start is",
+      "not the distance from a transcript's 5' end. Re-run in `transcriptome`",
+      "mode, or measure completeness against an annotation.\n:::\n")
+}
+```
+
+```{r}
+#| label: fig-transcript-coverage
+#| fig-width: 9
+#| fig-height: 3.2
+if (is_transcriptome) {
+  plots <- compact(list(plot_metric("ref_coverage_frac"),
+                        plot_metric("dist_from_5p", log_x = FALSE)))
+  if (length(plots)) plot_grid(plotlist = plots, nrow = 1)
+}
+```
+
+Direct RNA sequences 3' → 5' and stops when the motor detaches, so reads are
+truncated at the **5'** end. The fraction of reads reaching the annotated 5' end
+is this assay's completeness signal; `dist_from_5p` piling up away from zero
+means degraded or prematurely terminated input rather than a mapping problem.
+
+```{r}
+#| label: completeness-table
+if (is_transcriptome && nrow(transcripts_all)) {
+  transcripts_all |>
+    group_by(sample) |>
+    summarise(
+      transcripts = n(),
+      reads = sum(n_reads),
+      pct_5p_complete = 100 * sum(n_5p_complete) / sum(n_reads),
+      pct_full_length = 100 * sum(n_full_length) / sum(n_reads),
+      mean_cov_frac = weighted.mean(mean_ref_coverage_frac, n_reads),
+      .groups = "drop"
+    ) |>
+    gt() |>
+    tab_header(
+      title = "Transcript completeness",
+      subtitle = glue::glue("A read counts as reaching an end within {full_length_tol} nt of it")
+    ) |>
+    fmt_number(c(transcripts, reads), decimals = 0, use_seps = TRUE) |>
+    fmt_number(c(pct_5p_complete, pct_full_length), decimals = 2) |>
+    fmt_number(mean_cov_frac, decimals = 3) |>
+    cols_label(sample = "Sample", transcripts = "Transcripts",
+               reads = "Reads", pct_5p_complete = "% reach 5'",
+               pct_full_length = "% full length",
+               mean_cov_frac = "Mean covered fraction")
+}
+```
+
+```{r}
+#| label: top-transcripts
+if (is_transcriptome && nrow(transcripts_all)) {
+  transcripts_all |>
+    group_by(sample) |>
+    slice_max(n_reads, n = 15) |>
+    ungroup() |>
+    select(sample, reference, ref_length, n_reads, pct_full_length,
+           mean_dist_from_5p) |>
+    gt(groupname_col = "sample") |>
+    tab_header(title = "Most-covered transcripts") |>
+    fmt_number(c(ref_length, n_reads), decimals = 0, use_seps = TRUE) |>
+    fmt_number(c(pct_full_length, mean_dist_from_5p), decimals = 1) |>
+    cols_label(reference = "Transcript", ref_length = "Length",
+               n_reads = "Reads", pct_full_length = "% full length",
+               mean_dist_from_5p = "Mean 5' gap") |>
+    tab_options(table.font.size = pct(85))
+}
+```
+
+## Base Calling Error
+
+```{r}
+#| label: fig-bcerror
+#| fig-width: 9
+#| fig-height: 3.5
+if (!nrow(bcerror_all)) {
+  cat("No bcerror tables found.")
+} else {
+  bcerror_all |>
+    # Positions with almost no coverage produce error rates that are noise;
+    # a floor keeps the x axis on the range that means something.
+    filter(Spanning_Reads >= 10) |>
+    # BCErrorFreq is (mismatches + insertions + deletions) / coverage, i.e. the
+    # total per-position error rate, already a fraction.
+    mutate(error_rate = 100 * BCErrorFreq) |>
+    ggplot(aes(x = error_rate, colour = sample)) +
+    stat_ecdf(linewidth = 0.6) +
+    scale_colour_manual(values = sample_palette) +
+    labs(x = "Per-position base calling error rate (%)",
+         y = "Cumulative fraction of positions", colour = "Sample") +
+    theme_qc()
+}
+```
+
+```{r}
+#| label: bcerror-summary
+if (nrow(bcerror_all)) {
+  bcerror_all |>
+    filter(Spanning_Reads >= 10) |>
+    group_by(sample) |>
+    summarise(
+      positions = n(),
+      median_coverage = median(Spanning_Reads),
+      median_error_pct = 100 * median(BCErrorFreq),
+      mean_mismatch_pct = 100 * mean(MismatchFreq, na.rm = TRUE),
+      mean_deletion_pct = 100 * mean(DeletionFreq, na.rm = TRUE),
+      mean_insertion_pct = 100 * mean(InsertionFreq, na.rm = TRUE),
+      mean_qual = mean(MeanQual, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    gt() |>
+    tab_header(title = "Base calling error",
+               subtitle = "Positions with at least 10 spanning reads") |>
+    fmt_number(c(positions, median_coverage), decimals = 0, use_seps = TRUE) |>
+    fmt_number(ends_with("_pct"), decimals = 3) |>
+    fmt_number(mean_qual, decimals = 1) |>
+    cols_label(sample = "Sample", positions = "Positions",
+               median_coverage = "Median cov",
+               median_error_pct = "Median error %",
+               mean_mismatch_pct = "Mean mismatch %",
+               mean_deletion_pct = "Mean del %",
+               mean_insertion_pct = "Mean ins %",
+               mean_qual = "Mean Q")
+}
+```
+
+## Modifications
+
+`modkit summary` totals, per sample. This is the cheap always-on view; the
+per-read tables (`modkit.extract`) are off by default because these numbers plus
+the pileup answer most questions without them.
+
+```{r}
+#| label: mod-summary-table
+if (!nrow(mod_summary_all)) {
+  cat("No `mod_summary.tsv` files found.")
+} else {
+  # Pivot the key/value pairs to one column per sample, so the samples are
+  # side by side rather than stacked in blocks.
+  mod_summary_all |>
+    pivot_wider(names_from = sample, values_from = value) |>
+    gt() |>
+    tab_header(
+      title = "Modification calls (modkit summary)",
+      subtitle = "`*_pass_frac_modified_*` is the called modified fraction for that base"
+    ) |>
+    cols_label(metric = "Metric") |>
+    sub_missing(missing_text = "—") |>
+    tab_options(table.font.size = pct(85))
+}
+```
+
+```{r}
+#| label: pileup-load
+#| include: false
+
+# The pileup is the one output that can be genuinely large -- a whole
+# transcriptome at single-base resolution -- so it is read only when it is small
+# enough that doing so in the report is reasonable. mod_summary above already
+# covers the per-sample question; this section adds the per-position shape.
+pileup_cols <- c("chrom", "start", "end", "mod_code", "score", "strand",
+                 "thick_start", "thick_end", "color", "n_valid_cov",
+                 "pct_modified", "n_mod", "n_canonical", "n_other_mod",
+                 "n_delete", "n_fail", "n_diff", "n_nocall")
+
+pileup_all <- map_dfr(sample_list, function(s) {
+  p <- fs::path(output_dir, "summary", "modkit", s, paste0(s, ".pileup.bed.gz"))
+  if (!fs::file_exists(p)) return(tibble())
+  if (fs::file_size(p) > params$pileup_max_mb * 1024^2) return(tibble())
+  read_tsv(p, col_names = pileup_cols, show_col_types = FALSE,
+           progress = FALSE) |>
+    mutate(sample = s)
+}) |>
+  (\(d) if (nrow(d)) mutate(d, sample = factor(sample, levels = sample_list)) else d)()
+
+pileup_skipped <- !nrow(pileup_all) &&
+  any(fs::file_exists(fs::path(output_dir, "summary", "modkit", sample_list,
+                               paste0(sample_list, ".pileup.bed.gz"))))
+```
+
+```{r}
+#| label: fig-pileup
+#| fig-width: 9
+#| fig-height: 3.5
+if (pileup_skipped) {
+  cat("Pileup files exceed", params$pileup_max_mb, "MB and were not read into",
+      "the report. Raise the `pileup_max_mb` parameter to include them, or",
+      "query them with tabix.")
+} else if (nrow(pileup_all)) {
+  pileup_all |>
+    filter(n_valid_cov >= 10) |>
+    ggplot(aes(x = pct_modified, colour = sample)) +
+    stat_ecdf(linewidth = 0.6) +
+    facet_wrap(~ mod_code, scales = "free_y") +
+    scale_colour_manual(values = sample_palette) +
+    labs(x = "Modified fraction at a position (%)",
+         y = "Cumulative fraction of positions", colour = "Sample") +
+    theme_qc()
+}
+```
+
+```{r}
+#| label: pileup-summary
+if (nrow(pileup_all)) {
+  pileup_all |>
+    filter(n_valid_cov >= 10) |>
+    group_by(sample, mod_code) |>
+    summarise(
+      positions = n(),
+      median_coverage = median(n_valid_cov),
+      median_pct_modified = median(pct_modified),
+      pct_positions_over_10 = 100 * mean(pct_modified >= 10),
+      .groups = "drop"
+    ) |>
+    gt(groupname_col = "sample") |>
+    tab_header(title = "Pileup by modification",
+               subtitle = "Positions with at least 10 valid calls") |>
+    fmt_number(c(positions, median_coverage), decimals = 0, use_seps = TRUE) |>
+    fmt_number(c(median_pct_modified, pct_positions_over_10), decimals = 2) |>
+    cols_label(mod_code = "Mod", positions = "Positions",
+               median_coverage = "Median cov",
+               median_pct_modified = "Median % mod",
+               pct_positions_over_10 = "% positions >=10% mod") |>
+    tab_options(table.font.size = pct(85))
+}
+```
+
+## Demultiplexing
+
+```{r}
+#| label: demux-load
+#| include: false
+
+demux_dir <- fs::path(output_dir, "demux", "read_ids")
+demux_files <- if (fs::dir_exists(demux_dir)) {
+  fs::dir_ls(demux_dir, recurse = TRUE, glob = "*demux_summary.tsv.gz")
+} else {
+  character()
+}
+
+demux <- if (length(demux_files)) {
+  map_dfr(demux_files, function(p) {
+    read_tsv(p, show_col_types = FALSE) |>
+      mutate(run_id = basename(dirname(p)))
+  })
+} else {
+  tibble()
+}
+```
+
+```{r}
+#| label: demux-table
+# Two chunks rather than one `results: asis` chunk: gt tables render from a
+# normal chunk and would need as_raw_html() under asis, and mixing the two is
+# how a table silently comes out as a <gt_tbl> object dump.
+if (!nrow(demux)) {
+  cat("Demultiplexing is not enabled for this run.")
+} else {
+  assigned <- sample_metadata |>
+    filter(!is.na(barcode)) |>
+    select(sample, barcode, run_id) |>
+    mutate(sample = as.character(sample))
+
+  demux |>
+    left_join(assigned, by = c("predicted_barcode" = "barcode", "run_id")) |>
+    mutate(sample = coalesce(sample, "(unassigned)")) |>
+    arrange(run_id, desc(n_reads)) |>
+    gt(groupname_col = "run_id") |>
+    tab_header(title = "Barcode assignment") |>
+    fmt_number(n_reads, decimals = 0, use_seps = TRUE) |>
+    fmt_number(pct, decimals = 2) |>
+    cols_label(predicted_barcode = "Barcode", n_reads = "Reads",
+               pct = "% of run", sample = "Sample") |>
+    tab_options(table.font.size = pct(85))
+}
+```
+
+## Appendix
+
+### Reference Sequence Similarity
+
+```{r}
+#| label: fig-similarity-heatmap
+#| fig-width: 9
+#| fig-height: 8
+if (is.null(similarity_matrix)) {
+  cat("Reference similarity QC did not run. It is opt-in",
+      "(`qc.reference_similarity: true`) and additionally skipped for",
+      "references above `qc.reference_similarity_max_seqs` sequences.")
+} else {
+  col_fun <- colorRamp2(c(50, 75, 90, 100),
+                        c("white", "lightyellow", "orange", "red"))
+  n <- nrow(similarity_matrix)
+  draw(Heatmap(
+    similarity_matrix,
+    name = "% identity",
+    col = col_fun,
+    show_row_names = n <= 50,
+    show_column_names = n <= 50,
+    row_names_gp = gpar(fontsize = 6),
+    column_names_gp = gpar(fontsize = 6),
+    clustering_distance_rows = "euclidean",
+    clustering_distance_columns = "euclidean",
+    clustering_method_rows = "complete",
+    clustering_method_columns = "complete",
+    column_title = "Reference sequence similarity"
+  ))
+}
+```
+
+```{r}
+#| label: high-similarity-pairs
+if (!is.null(similarity_matrix)) {
+  threshold <- 90
+  # Indexed rather than looped: a nested loop over the matrix is O(n^2)
+  # interpreted iterations and does not finish on a large reference.
+  hits <- which(similarity_matrix >= threshold & upper.tri(similarity_matrix),
+                arr.ind = TRUE)
+  if (nrow(hits)) {
+    tibble(
+      seq1 = rownames(similarity_matrix)[hits[, "row"]],
+      seq2 = colnames(similarity_matrix)[hits[, "col"]],
+      pct_identity = round(similarity_matrix[hits], 2)
+    ) |>
+      arrange(desc(pct_identity)) |>
+      head(50) |>
+      gt() |>
+      tab_header(
+        title = "Highly similar reference pairs",
+        subtitle = glue::glue("Pairs at >= {threshold}% identity; reads mapping between them are ambiguous")
+      ) |>
+      cols_label(seq1 = "Sequence 1", seq2 = "Sequence 2",
+                 pct_identity = "% identity") |>
+      tab_options(table.font.size = pct(85))
+  } else {
+    cat("No reference pairs at >= ", threshold, "% identity.", sep = "")
+  }
+}
+```
+
+### Sample Details
+
+```{r}
+#| label: sample-details
+sample_metadata |>
+  select(sample, barcode, run_id, run_path) |>
+  gt() |>
+  tab_header(title = "Samples") |>
+  cols_label(sample = "Sample", barcode = "Barcode", run_id = "Run",
+             run_path = "Run path") |>
+  sub_missing(missing_text = "—") |>
+  tab_options(table.font.size = pct(85))
+```
+
+### Pipeline Manifest
+
+```{r}
+#| label: manifest-table
+if (is.null(manifest)) {
+  cat("`manifest.json` not found. It is written by the pipeline's `onsuccess`",
+      "hook, so it is absent from a run that has not completed.")
+} else {
+  flatten_manifest <- function(x, prefix = "") {
+    out <- list()
+    for (nm in names(x)) {
+      val <- x[[nm]]
+      key <- if (nzchar(prefix)) paste(prefix, nm, sep = ".") else nm
+      if (is.list(val) && !is.null(names(val))) {
+        out <- c(out, flatten_manifest(val, key))
+      } else {
+        out[[key]] <- paste(unlist(val), collapse = ", ")
+      }
+    }
+    out
+  }
+  flat <- flatten_manifest(manifest)
+  tibble(field = names(flat), value = unlist(flat, use.names = FALSE)) |>
+    filter(nzchar(value)) |>
+    gt() |>
+    tab_header(title = "Run provenance") |>
+    cols_label(field = "Field", value = "Value") |>
+    tab_options(table.font.size = pct(80))
+}
+```
+
+{{< include _custom.qmd >}}
+
+## Session Info
+
+```{r}
+#| label: session-info
+#| code-fold: true
+sessioninfo::session_info()
+```

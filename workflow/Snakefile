@@ -92,6 +92,9 @@ include: "rules/drna-reference.smk"
 include: "rules/drna-process.smk"
 include: "rules/drna-qc.smk"
 include: "rules/drna-modifications.smk"
+# Report rules are always parsed but never in `rule all`: rendering needs the
+# `report` pixi environment (quarto + R). See rules/drna-report.smk.
+include: "rules/drna-report.smk"
 include: "rules/clean.smk"
 
 
@@ -99,6 +102,7 @@ localrules:
     download_mod_models,
     link_reference,
     generate_squiggy_session,
+    render_all_qc_reports,
     clean,
 
 

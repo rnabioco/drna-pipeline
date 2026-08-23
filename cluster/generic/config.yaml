@@ -30,8 +30,15 @@ set-resources:
   - inject_ubam_tags:mem_mb=16
   - minimap2_align:mem_mb=24
   - remora_signal_stats:mem_mb=24
-  - modkit_extract_calls:mem_mb=96
-  - modkit_extract_full:mem_mb=48
+  - modkit_extract:mem_mb=96
+  - modkit_pileup:mem_mb=16
+  - modkit_summary:mem_mb=8
+  - read_qc:mem_mb=8
+  - samtools_stats:mem_mb=8
+  - read_attrition:mem_mb=4
+  - compute_reference_similarity:mem_mb=8
+  - render_qc_report:mem_mb=16
+  - render_reference_similarity_report:mem_mb=16
   - warpdemux:mem_mb=32
   - parse_warpdemux:mem_mb=8
 

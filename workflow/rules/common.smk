@@ -3,6 +3,7 @@ import glob
 import sys
 import yaml
 from git import Repo
+from snakemake.logging import logger
 
 SCRIPT_DIR = os.path.join(SNAKEFILE_DIR, "scripts")
 
@@ -23,6 +24,13 @@ _CLEANUP_TIERS = {
     "demux_scratch",  # demux/warpdemux_output, demux/read_ids
     "split_pod5",  # demux/pod5 (WDX-split per-sample POD5)
 }
+
+
+# modkit per-read extraction modes. `modkit extract` has two subcommands and
+# they answer different questions, so this is a list rather than a bool:
+#   calls  one row per PASSING call, after thresholds  (large)
+#   full   one row per read x position, pre-threshold  (very large)
+_MODKIT_EXTRACT_MODES = {"calls", "full"}
 
 
 def _enabled_cleanup_tiers():
@@ -69,6 +77,16 @@ def get_reference():
     `reference/` in outdir so the .fai and minimap2 index land there instead.
     """
     return os.path.join(outdir, "reference", "reference.fa")
+
+
+def get_raw_reference():
+    """The user's reference FASTA, as configured.
+
+    Distinct from get_reference(): that one is the symlink under outdir, which
+    does not exist until link_reference runs. Anything that has to read the
+    reference at PARSE time — the similarity size guard below — must use this.
+    """
+    return config["fasta"]
 
 
 def get_alignment_mode():
@@ -341,28 +359,65 @@ def pipeline_outputs():
         values=["cpm", "counts"],
     )
 
-    # modkit pileup (always produced)
+    # Read-level QC: length/quality distributions and transcript completeness
+    outs += expand(
+        os.path.join(
+            outdir, "summary", "tables", "{sample}", "{sample}.read_qc.tsv.gz"
+        ),
+        sample=samples.keys(),
+    )
+
+    outs += expand(
+        os.path.join(
+            outdir,
+            "summary",
+            "tables",
+            "{sample}",
+            "{sample}.transcript_coverage.tsv.gz",
+        ),
+        sample=samples.keys(),
+    )
+
+    # Alignment summary straight from samtools, for the metrics get_align_stats
+    # does not compute (error rate, indel counts, per-cycle quality)
+    outs += expand(
+        os.path.join(
+            outdir, "summary", "tables", "{sample}", "{sample}.samtools_stats.txt.gz"
+        ),
+        sample=samples.keys(),
+    )
+
+    # modkit pileup, bgzip-compressed and tabix-indexed (always produced)
     outs += expand(
         os.path.join(outdir, "summary", "modkit", "{sample}", "{sample}.pileup.bed.gz"),
         sample=samples.keys(),
     )
 
-    # Optional per-read modification calls (large outputs, opt-in)
-    if config.get("modkit", {}).get("extract_calls", False):
-        outs += expand(
-            os.path.join(
-                outdir, "summary", "modkit", "{sample}", "{sample}.mod_calls.tsv.gz"
-            ),
-            sample=samples.keys(),
-        )
+    outs += expand(
+        os.path.join(
+            outdir, "summary", "modkit", "{sample}", "{sample}.pileup.bed.gz.tbi"
+        ),
+        sample=samples.keys(),
+    )
 
-    if config.get("modkit", {}).get("extract_full", False):
-        outs += expand(
-            os.path.join(
-                outdir, "summary", "modkit", "{sample}", "{sample}.mod_full.tsv.gz"
-            ),
-            sample=samples.keys(),
-        )
+    # Per-sample modification totals. Small, and the reason the per-read tables
+    # below can stay off: this answers "what did the model call, and how often".
+    outs += expand(
+        os.path.join(
+            outdir, "summary", "modkit", "{sample}", "{sample}.mod_summary.tsv"
+        ),
+        sample=samples.keys(),
+    )
+
+    # Optional per-read modification tables (large outputs, opt-in via
+    # `modkit.extract`; see get_modkit_extract_modes)
+    outs += expand(
+        os.path.join(
+            outdir, "summary", "modkit", "{sample}", "{sample}.mod_{mode}.tsv.gz"
+        ),
+        sample=samples.keys(),
+        mode=get_modkit_extract_modes(),
+    )
 
     # Optional remora per-read signal metrics (requires a kmer level table)
     if config.get("remora_kmer_table"):
@@ -373,11 +428,17 @@ def pipeline_outputs():
             sample=samples.keys(),
         )
 
-    # Reference sequence similarity QC. This is all-vs-all and O(n^2) in the
-    # number of reference sequences, so it is opt-in: practical for a small
-    # targeted reference, infeasible for a whole transcriptome.
-    if config.get("qc", {}).get("reference_similarity", False):
+    # Reference sequence similarity QC. Quadratic in the number of DISTINCT
+    # reference sequences even after collapsing, so it is opt-in and additionally
+    # size-guarded; see want_reference_similarity.
+    if want_reference_similarity():
         outs.append(os.path.join(outdir, "summary", "qc", "reference_similarity.tsv"))
+        outs.append(
+            os.path.join(outdir, "summary", "qc", "reference_similarity.clusters.tsv")
+        )
+
+    # Where the run's reads went, as one table. Pipeline-level, always produced.
+    outs.append(os.path.join(outdir, "summary", "read_attrition.tsv.gz"))
 
     # Squiggy session file for loading samples in Positron
     outs.append(os.path.join(outdir, "squiggy-session.json"))
@@ -387,6 +448,30 @@ def pipeline_outputs():
 
 wildcard_constraints:
     sample="|".join(samples.keys()),
+    # `modkit extract` subcommand, for the shared modkit_extract rule
+    mode="|".join(sorted(_MODKIT_EXTRACT_MODES)),
+
+
+def get_demux_run_ids():
+    """Run ids that have at least one barcoded sample, or [] when demux is off."""
+    if not is_demux_enabled():
+        return []
+    return sorted(
+        {
+            info["run_id"]
+            for info in samples.values()
+            if info.get("barcode") and info.get("run_id")
+        }
+    )
+
+
+def get_demux_summaries(wildcards=None):
+    """Per-run demux summaries. Empty when demux is off, which read_attrition
+    reads as "no barcode gate" rather than "no reads assigned"."""
+    return expand(
+        os.path.join(outdir, "demux", "read_ids", "{run_id}", "demux_summary.tsv.gz"),
+        run_id=get_demux_run_ids(),
+    )
 
 
 # various additional helper functions
@@ -414,6 +499,104 @@ def get_modified_bases():
             break
         mods.append(part)
     return mods
+
+
+def count_fasta_seqs(path):
+    """Count records in a FASTA by '>' lines. Returns None if unreadable."""
+    try:
+        with open(path) as f:
+            return sum(1 for line in f if line.startswith(">"))
+    except OSError:
+        return None
+
+
+def get_similarity_max_mismatch():
+    """Hamming distance for collapsing near-identical reference sequences.
+
+    0 collapses exact duplicates only, which is lossless.
+    """
+    return config.get("qc", {}).get("reference_similarity_max_mismatch", 0)
+
+
+def want_reference_similarity():
+    """Whether to emit the reference similarity QC matrix.
+
+    Alignment count is quadratic in the number of DISTINCT reference sequences,
+    and the downstream heatmap stops being legible well before it gets slow, so
+    a large reference is skipped with a warning rather than silently costing
+    hours and gigabytes. That guard matters more here than in the aa-tRNA-seq
+    pipeline: `alignment.mode: transcriptome` invites a whole transcriptome,
+    which is two orders of magnitude past what this can align.
+    """
+    qc = config.get("qc", {})
+    if not qc.get("reference_similarity", False):
+        return False
+
+    max_seqs = qc.get("reference_similarity_max_seqs", 2000)
+    if not max_seqs:
+        return True
+
+    # Collapsing is an explicit opt-in to a large reference: the matrix is then
+    # reported over cluster representatives, so it does not grow with input size
+    if get_similarity_max_mismatch() > 0:
+        return True
+
+    n_seqs = count_fasta_seqs(get_raw_reference())
+    if n_seqs is None:
+        # Reference not readable yet; include the target rather than drop QC
+        return True
+
+    if n_seqs > max_seqs:
+        logger.warning(
+            f"Skipping reference similarity QC: {get_raw_reference()} has "
+            f"{n_seqs} sequences (limit {max_seqs}). Raise or null out "
+            f"qc.reference_similarity_max_seqs to run it anyway, and consider "
+            f"setting qc.reference_similarity_max_mismatch to collapse "
+            f"near-identical sequences."
+        )
+        return False
+
+    return True
+
+
+def get_modkit_extract_modes():
+    """Resolve `modkit.extract` into a sorted list of extraction modes.
+
+    Empty by default. The pileup and `modkit summary` between them answer the
+    per-position and per-sample questions for a fraction of the size, so a
+    per-read table is something you ask for when you have a per-read question.
+    """
+    modkit_config = config.get("modkit", {})
+
+    legacy = [k for k in ("extract_calls", "extract_full") if k in modkit_config]
+    if legacy:
+        sys.exit(
+            f"modkit.{{{','.join(sorted(legacy))}}} is no longer supported. "
+            f"Use a single list instead, e.g. `modkit: {{extract: [calls, full]}}`."
+        )
+
+    modes = modkit_config.get("extract", []) or []
+    if isinstance(modes, str):
+        modes = [modes]
+    unknown = set(modes) - _MODKIT_EXTRACT_MODES
+    if unknown:
+        sys.exit(
+            f"Unknown modkit.extract mode(s): {sorted(unknown)}. "
+            f"Valid modes: {sorted(_MODKIT_EXTRACT_MODES)}"
+        )
+    return sorted(set(modes))
+
+
+def get_modkit_edge_filter():
+    """Bases at each read end whose modification calls are ignored.
+
+    Applies to the `modkit extract` tables only, NOT to the pileup. That is a
+    modkit 0.6.4 constraint, not a choice: `pileup --edge-filter` additionally
+    requires `--modified-bases`, which would restrict the pileup to only the
+    enumerated modifications and silently drop the rest. See modkit_pileup in
+    drna-modifications.smk.
+    """
+    return config.get("modkit", {}).get("edge_filter", 10)
 
 
 def get_modkit_threshold_opts():

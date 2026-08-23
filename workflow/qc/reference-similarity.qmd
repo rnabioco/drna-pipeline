@@ -1,0 +1,206 @@
+---
+title: "Reference Sequence Similarity QC"
+author: "drna-pipeline"
+date: today
+format:
+  html:
+    code-fold: true
+    code-summary: "Show code"
+    toc: true
+    embed-resources: true
+execute:
+  warning: false
+  message: false
+params:
+  similarity_matrix: "summary/qc/reference_similarity.tsv"
+  clusters: ""
+  high_similarity_threshold: 90
+---
+
+## Overview
+
+Pairwise percent identity across the sequences in the reference FASTA, from
+all-vs-all Needleman–Wunsch global alignment. High similarity between references
+means a read can align about as well to either one, so counts assigned to them
+individually are not trustworthy even when the alignment itself is fine.
+
+The upstream aa-tRNA-seq version of this report annotated rows by amino acid and
+anticodon parsed out of GtRNAdb names. There is no equivalent structure in a
+transcriptome, so this one is name-agnostic: it clusters on the similarity values
+themselves and leaves interpretation of the labels to you.
+
+```{r}
+#| label: setup
+#| include: false
+
+library(ComplexHeatmap)
+library(circlize)
+library(dplyr)
+library(readr)
+library(gt)
+
+mat <- as.matrix(read.table(params$similarity_matrix, header = TRUE,
+                            row.names = 1, sep = "\t", check.names = FALSE))
+
+# compute_seq_similarity.py always collapses exact duplicates before aligning,
+# and optionally collapses near-identical sequences by Hamming distance. The
+# sidecar records what was merged, so a label in the matrix can be traced back
+# to every input name it stands for.
+clusters_path <- params$clusters
+if (!nzchar(clusters_path)) {
+  clusters_path <- sub("\\.tsv$", ".clusters.tsv", params$similarity_matrix)
+}
+clusters <- if (file.exists(clusters_path)) {
+  read_tsv(clusters_path, show_col_types = FALSE)
+} else {
+  NULL
+}
+```
+
+`r nrow(mat)` sequences in the matrix.
+`r if (!is.null(clusters)) paste0(sum(clusters$n_members), " input records collapsed into ", nrow(clusters), " clusters.") else ""`
+
+## Similarity Matrix
+
+```{r}
+#| label: fig-heatmap
+#| fig-width: 11
+#| fig-height: 9
+
+col_fun <- colorRamp2(c(50, 75, 90, 100),
+                      c("white", "lightyellow", "orange", "red"))
+
+draw(Heatmap(
+  mat,
+  name = "% identity",
+  col = col_fun,
+  show_row_names = nrow(mat) <= 50,
+  show_column_names = nrow(mat) <= 50,
+  row_names_gp = gpar(fontsize = 6),
+  column_names_gp = gpar(fontsize = 6),
+  clustering_distance_rows = "euclidean",
+  clustering_distance_columns = "euclidean",
+  clustering_method_rows = "complete",
+  clustering_method_columns = "complete",
+  row_title = "Reference sequences",
+  column_title = "Reference sequence similarity"
+))
+```
+
+## Highly Similar Pairs
+
+```{r}
+#| label: high-similarity-pairs
+
+threshold <- params$high_similarity_threshold
+
+# Indexed rather than looped: a nested loop over the matrix is O(n^2)
+# interpreted iterations and does not finish on a large reference.
+hits <- which(mat >= threshold & upper.tri(mat), arr.ind = TRUE)
+
+if (nrow(hits)) {
+  tibble(
+    seq1 = rownames(mat)[hits[, "row"]],
+    seq2 = colnames(mat)[hits[, "col"]],
+    pct_identity = round(mat[hits], 2)
+  ) |>
+    arrange(desc(pct_identity)) |>
+    head(50) |>
+    gt() |>
+    tab_header(
+      title = paste0("Reference pairs at >= ", threshold, "% identity"),
+      subtitle = "Top 50; reads mapping between these are ambiguous"
+    ) |>
+    cols_label(seq1 = "Sequence 1", seq2 = "Sequence 2",
+               pct_identity = "% identity")
+} else {
+  cat("No reference pairs at >= ", threshold, "% identity.", sep = "")
+}
+```
+
+## Distribution
+
+```{r}
+#| label: summary-stats
+upper_tri <- mat[upper.tri(mat)]
+
+tibble(
+  statistic = c("Min", "Median", "Mean", "Max",
+                paste0("Pairs >= ", threshold, "%"), "Pairs >= 95%",
+                "Total pairs"),
+  value = c(
+    sprintf("%.2f%%", min(upper_tri)),
+    sprintf("%.2f%%", median(upper_tri)),
+    sprintf("%.2f%%", mean(upper_tri)),
+    sprintf("%.2f%%", max(upper_tri)),
+    format(sum(upper_tri >= threshold), big.mark = ","),
+    format(sum(upper_tri >= 95), big.mark = ","),
+    format(length(upper_tri), big.mark = ",")
+  )
+) |>
+  gt() |>
+  tab_header(title = "Similarity distribution",
+             subtitle = "Excluding self-comparisons") |>
+  cols_label(statistic = "Statistic", value = "Value")
+```
+
+```{r}
+#| label: fig-histogram
+#| fig-width: 8
+#| fig-height: 4
+hist(upper_tri,
+     breaks = 50,
+     main = "Distribution of pairwise sequence similarities",
+     xlab = "Percent identity",
+     col = "steelblue",
+     border = "white")
+abline(v = threshold, col = "red", lty = 2, lwd = 2)
+legend("topleft", legend = paste0(threshold, "% threshold"),
+       col = "red", lty = 2, lwd = 2)
+```
+
+## Collapsed Clusters
+
+```{r}
+#| label: clusters
+if (is.null(clusters)) {
+  cat("No cluster sidecar found beside the matrix.")
+} else {
+  multi <- clusters |> filter(n_members > 1) |> arrange(desc(n_members))
+  if (!nrow(multi)) {
+    cat("Every reference sequence is distinct; nothing was collapsed.")
+  } else {
+    multi |>
+      head(50) |>
+      gt() |>
+      tab_header(
+        title = "Collapsed reference clusters",
+        subtitle = "Members share a sequence (or, with reference_similarity_max_mismatch > 0, are within that Hamming distance of the representative)"
+      ) |>
+      cols_label(cluster_id = "Cluster", representative = "Representative",
+                 n_members = "Members", members = "Member names") |>
+      tab_options(table.font.size = pct(80))
+  }
+}
+```
+
+## Interpretation
+
+- Sequences at **≥ 95% identity** are effectively interchangeable to the
+  aligner. Reads mapping to them get low MAPQ and are split arbitrarily between
+  them; treat their individual counts as one pooled count.
+
+- In a transcriptome reference, near-identical entries are usually **isoforms of
+  the same gene** differing only in UTR boundaries or a skipped cassette exon.
+  That is expected, not a problem with the reference — but it does mean
+  isoform-level quantification from raw alignment counts is unreliable, and
+  something EM-based is the right tool.
+
+- Widespread cross-**family** similarity is different, and worth investigating:
+  it usually means the reference contains paralogues, pseudogenes, or repeated
+  elements that were not intended to be quantified separately.
+
+- Collapsing is reported above. Exact-duplicate collapse is lossless. Collapse
+  under `qc.reference_similarity_max_mismatch > 0` is not: the matrix is over
+  cluster representatives, so a value describes the representative, not
+  necessarily every member.

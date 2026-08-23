@@ -169,6 +169,15 @@ rule inject_ubam_tags:
 
     This restores the MM/ML modified-base tags and the move table that are dropped
     when reads round-trip through FASTQ for alignment.
+
+    The @RG arguments are not cosmetic. `--all-tags` copies dorado's per-read
+    `RG:Z:` onto records in a BAM whose header minimap2 built fresh from the
+    reference, and which therefore declares no read groups at all. Without the
+    repair every read points at an @RG that does not exist — invalid SAM that
+    `samtools quickcheck` accepts and Picard/GATK reject — while dorado's
+    basecall-model provenance is lost from the header. transfer_tags.py carries
+    the source's @RG lines across and overwrites only SM/LB/BC with our
+    identity, leaving `ID` alone because that is what the per-read tags point at.
     """
     input:
         source_bam=rules.rebasecall.output,
@@ -190,6 +199,12 @@ rule inject_ubam_tags:
     threads: 4
     params:
         src=SCRIPT_DIR,
+        # `or ""` rather than a default: an empty string makes transfer_tags
+        # leave the field as dorado wrote it, which is the right behaviour for
+        # a non-demuxed run that has no barcode to record.
+        rg_library=lambda wildcards: samples[wildcards.sample].get("run_id") or "",
+        rg_barcode=lambda wildcards: samples[wildcards.sample].get("barcode") or "",
+        commit=lambda wildcards: get_pipeline_commit() or "unknown",
     shell:
         """
         python {params.src}/transfer_tags.py \
@@ -197,7 +212,11 @@ rule inject_ubam_tags:
             --threads {threads} \
             --source {input.source_bam} \
             --target {input.target_bam} \
-            --output {output.bam}
+            --output {output.bam} \
+            --rg-sample "{wildcards.sample}" \
+            --rg-library "{params.rg_library}" \
+            --rg-barcode "{params.rg_barcode}" \
+            --comment "drna-pipeline commit {params.commit}"
 
         samtools index -@ {threads} {output.bam}
         """

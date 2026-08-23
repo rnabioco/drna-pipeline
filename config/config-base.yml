@@ -29,7 +29,7 @@ alignment:
 # NOTE: dorado_version and dorado_model are coupled. When upgrading dorado,
 # check the release notes for new models:
 # https://github.com/nanoporetech/dorado/releases
-dorado_version: 1.4.0
+dorado_version: 2.1.1
 dorado_model: rna004_130bps_sup@v5.3.0
 
 # modkit threshold parameters for modification calling
@@ -48,18 +48,57 @@ modkit:
     m: 0.99
     "17802": 0.995
     "17596": 0.99
-  # ignore modification calls within this many bases of a read end
+  # Ignore modification calls within this many bases of a read end.
+  #
+  # Applies to the `extract` tables below, NOT to the pileup. modkit 0.6.4 makes
+  # `pileup --edge-filter` require `--modified-bases`, which would restrict the
+  # pileup to only the listed modifications and silently drop the others — so
+  # the pileup counts terminal-base calls that the extract tables exclude. The
+  # two disagree near read ends, by design; see modkit_pileup in
+  # workflow/rules/drna-modifications.smk.
   edge_filter: 10
-  # per-read call extraction: large outputs, off by default
-  extract_calls: false
-  extract_full: false
+  # Per-read modification tables. Empty by default.
+  #
+  # The pileup answers "what is modified where" and mod_summary.tsv answers
+  # "what did the model call and how often", both for a tiny fraction of the
+  # size. Turn these on when you have a genuinely per-read question — phasing
+  # calls along a read, co-occurrence between positions, per-read thresholding.
+  #
+  #   calls  one row per PASSING call, thresholds applied      (large)
+  #   full   one row per read x position, pre-threshold        (very large)
+  #
+  # e.g. extract: [calls]
+  extract: []
 
 # Optional QC steps
 qc:
-  # All-vs-all pairwise reference similarity. O(n^2) in the number of reference
-  # sequences — enable only for small targeted references, never a whole
-  # transcriptome.
+  # A read counts as reaching a transcript end when it starts (or ends) within
+  # this many bases of it. Used for the full-length / 5'-complete fractions in
+  # transcript_coverage.tsv.gz.
+  full_length_tolerance: 50
+  # All-vs-all pairwise reference similarity. Identical sequences are always
+  # collapsed before aligning, but the work is still quadratic in the number of
+  # DISTINCT sequences.
   reference_similarity: false
+  # Skip (with a warning) when the reference exceeds this many sequences. The
+  # heatmap stops being legible in the low hundreds, and the dense square TSV
+  # grows as n^2. Set to null to disable the guard. Ignored when
+  # reference_similarity_max_mismatch is set, since collapsing bounds the
+  # output size independently of the input size.
+  reference_similarity_max_seqs: 2000
+  # Additionally collapse sequences within this Hamming distance of a cluster
+  # representative. 0 keeps only the lossless exact-duplicate collapse. Values
+  # above 0 are lossy: the matrix is reported over representatives, with
+  # membership recorded in reference_similarity.clusters.tsv. Hamming distance
+  # requires equal lengths, so sequences differing by an indel never collapse.
+  reference_similarity_max_mismatch: 0
+
+# QC report options (rendered by the `report` pixi environment)
+report:
+  # path to a .qmd file to append to the end of the QC report (optional)
+  custom_include: ""
+  # explicit sample ordering in report facets; unlisted samples follow
+  sample_order: []
 
 # Optional: provide a kmer table to extract per-read signal metrics using remora.
 # Set to a path (e.g. "resources/kmers/9mer_levels_v1.txt") to enable.
