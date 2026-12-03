@@ -49,7 +49,7 @@ workflow/
 │   ├── drna-modifications.smk      # modkit pileup/summary/extract, coverage
 │   ├── drna-qc.smk                 # bcerror, align stats, read QC, samtools stats, attrition, similarity
 │   ├── drna-report.smk             # quarto QC reports (never in `rule all`; needs the `report` env)
-│   ├── demux.smk                   # WarpDemuX (loaded only when warpdemux.enabled)
+│   ├── demux.smk                   # WarpDemuX or LDX/escapepod (loaded when either is enabled)
 │   └── clean.smk                   # on-demand cleanup of intermediates
 ├── report/qc-report.qmd            # combined QC report
 ├── qc/reference-similarity.qmd     # standalone similarity deep-dive
@@ -66,6 +66,15 @@ POD5 → merge_pods → rebasecall (dorado) → ubam_to_fastq → minimap2_align
 `finalize_bam` takes the tag-injected BAM directly — there is no classification
 or adapter stage between alignment and the final output. Every downstream
 analysis rule consumes `bam/final/{sample}/{sample}.bam`.
+
+### Demultiplexing
+
+`warpdemux` and `ldx` are mutually exclusive backends (`is_demux_enabled()` exits
+if both are on). WarpDemuX splits the POD5 per sample; LDX writes no POD5 at all —
+it basecalls the run once and splits the uBAM, landing each sample at the path
+`rebasecall` would use (`ruleorder` + `ldx_sample_constraint()` pick the winner).
+LDX is single-axis by design: the aa-tRNA-seq pipeline's FDX (5' index) and EDX
+(3' adapter) machinery does not belong here. Tests: `tests/`, `pixi run dry-run-ldx`.
 
 ### modkit
 

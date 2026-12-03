@@ -136,6 +136,39 @@ warpdemux:
   save_boundaries: true
   threads: 8
 
+# LDX (escapepod) demultiplexing (optional, disabled by default). An alternative
+# to warpdemux: enable at most one. Barcodes are named as the bundle names them
+# (`ldx01`..`ldx16`) in the YAML samples file.
+#
+# The run is demultiplexed from the raw POD5 into a `.p5s` sidecar (no POD5 is
+# written), basecalled once whole, and the resulting uBAM is cut per sample. The
+# signal is never duplicated.
+ldx:
+  enabled: false
+  # CRF bundle directory (self-describing: metadata.json plus ONNX graphs).
+  # The retired nbc16 family is refused.
+  model: "resources/models/demux/barcode_crf_ldx16_rna004@v0.1.0"
+  # CPU by default. `gpu: true` needs a GPU-enabled escpod build named by
+  # `escpod:`; the portable build on PATH has no GPU support. Under `gpu: true`
+  # the device is required, never silently replaced by the CPU.
+  gpu: false
+  # escpod binary; null means `escpod` from PATH
+  escpod: null
+  threads: 16
+  # Samples of read end a read needs beyond the model's chunk before the CRF
+  # decodes it; set explicitly so the effective values stay visible. escpod
+  # applies these as overrides of whatever the bundle declares.
+  boundary_margin: 200
+  clamp_max_shift: 0
+  min_margin: 0
+  # Write the CRF's own log P(barcode | signal) columns (crf_logp, crf_margin, ...)
+  # into classifications.csv. Required by the two gates below.
+  ref_scores: true
+  # Gates on that score. Unset by default: no operating point has been measured
+  # on dRNA data, so none is shipped.
+  min_crf_margin: null
+  min_crf_prob: null
+
 # Auto-delete large regenerable intermediates during a run via temp().
 # Accepts a bool or a list of tier names:
 #   cascade, basecall, fastq, merged_pod5, demux_scratch, split_pod5
@@ -144,7 +177,8 @@ cleanup_intermediates: false
 
 # Merge a sample's pod5 files into one before basecalling (default). Set to false
 # to symlink the source files into <output_directory>/pod5/<sample>/links instead,
-# so no signal data is copied. Not used for demultiplexed (warpdemux) samples.
+# so no signal data is copied. Not used for demultiplexed (warpdemux) samples;
+# LDX samples never copy signal either (they read the raw run in place).
 merge_pod5: true
 
 # Reuse reference-independent outputs from a previous pipeline run.
