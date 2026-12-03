@@ -109,7 +109,9 @@ remora_kmer_table: null
 opts:
   # additional options for dorado basecalling
   # XXX place modified bases first as the arg parser gets confused
-  dorado: " --modified-bases m5C_2OmeC inosine_m6A_2OmeA pseU_2OmeU 2OmeG --emit-moves "
+  # --estimate-poly-a writes the tail length to the `pt` tag (read by read_qc.py).
+  # RNA002 has no modified-base models: override with e.g. " --emit-moves --estimate-poly-a "
+  dorado: " --modified-bases m5C_2OmeC inosine_m6A_2OmeA pseU_2OmeU 2OmeG --emit-moves --estimate-poly-a "
 
   # extra minimap2 flags appended after the preset
   # -N controls how many secondary alignments are retained
@@ -139,6 +141,11 @@ warpdemux:
 #   cascade, basecall, fastq, merged_pod5, demux_scratch, split_pod5
 # See config/README.md for the tier -> directory mapping.
 cleanup_intermediates: false
+
+# Merge a sample's pod5 files into one before basecalling (default). Set to false
+# to symlink the source files into <output_directory>/pod5/<sample>/links instead,
+# so no signal data is copied. Not used for demultiplexed (warpdemux) samples.
+merge_pod5: true
 
 # Reuse reference-independent outputs from a previous pipeline run.
 # Set to the output_directory of a completed run to skip POD5 merging,

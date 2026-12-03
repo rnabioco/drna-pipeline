@@ -36,6 +36,32 @@ rule merge_pods:
         """
 
 
+rule link_pods:
+    """
+    Stage a directory of symlinks to a sample's pod5 files (merge_pod5: false).
+
+    `pod5 merge` writes a full copy of the signal data, which for a multi-hundred
+    GiB run is a duplicate of the canonical files. dorado reads a directory of
+    pod5s directly, so link them instead. Names are prefixed with an index so
+    files from different runs of one sample cannot collide.
+    """
+    input:
+        get_raw_inputs,
+    output:
+        directory(os.path.join(outdir, "pod5", "{sample}", "links")),
+    log:
+        os.path.join(outdir, "logs", "link_pods", "{sample}"),
+    shell:
+        """
+        mkdir -p {output}
+        i=0
+        for f in {input}; do
+            ln -sfn "$(realpath "$f")" "{output}/$(printf '%05d' $i)_$(basename "$f")"
+            i=$((i + 1))
+        done
+        """
+
+
 rule download_mod_models:
     """
     Download dorado modified bases models if not already present.
@@ -84,6 +110,11 @@ rule rebasecall:
         model=config["base_calling_model"],
         dorado_opts=config["opts"]["dorado"],
         models_dir=os.path.join(PIPELINE_DIR, "resources", "models"),
+        read_ids=lambda wc: (
+            f"--read-ids {samples[wc.sample]['read_ids']}"
+            if samples[wc.sample].get("read_ids")
+            else ""
+        ),
     shell:
         """
         if [[ "${{CUDA_VISIBLE_DEVICES:-}}" ]]; then
@@ -91,7 +122,7 @@ rule rebasecall:
             export CUDA_VISIBLE_DEVICES
         fi
 
-        dorado basecaller --models-directory {params.models_dir} {params.dorado_opts} {params.model} {input.pod5} >{output}
+        dorado basecaller --models-directory {params.models_dir} {params.dorado_opts} {params.read_ids} {params.model} {input.pod5} >{output}
         """
 
 

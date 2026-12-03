@@ -71,8 +71,17 @@ def generate_squiggy_session(
             os.path.join(output_dir, "bam", "final", sample, f"{sample}.bam")
         )
 
+        # merge_pod5: false stages a directory of symlinks instead of one file
+        links_dir = os.path.join(output_dir, "pod5", sample, "links")
+        pod5_paths = [pod5_path]
+        if not os.path.exists(pod5_path) and os.path.isdir(links_dir):
+            pod5_paths = sorted(
+                os.path.abspath(os.path.join(links_dir, f))
+                for f in os.listdir(links_dir)
+            )
+
         samples[sample] = {
-            "pod5Paths": [pod5_path],
+            "pod5Paths": pod5_paths,
             "bamPath": bam_path,
             "fastaPath": fasta_abs,
         }
