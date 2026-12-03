@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.8.1
+      - run: pixi run lint-snakefmt
+      - run: pixi run lint-python
+      - run: pixi run lint-yaml
+
+  dry-run:
+    name: Snakemake dry-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.8.1
+
+      # A dry-run resolves inputs but never reads them, so empty placeholder
+      # POD5s stand in for the (untracked) test data in .tests/.
+      - name: Stage placeholder POD5 inputs
+        run: |
+          for s in sample1 sample2; do
+            mkdir -p ".tests/$s/pod5"
+            touch ".tests/$s/pod5/placeholder.pod5"
+          done
+
+      - name: Dry-run (test config)
+        run: pixi run dry-run
