@@ -37,3 +37,22 @@ jobs:
 
       - name: Dry-run (test config)
         run: pixi run dry-run
+
+      # The LDX demux DAG is built from the committed fixture, so it needs no
+      # download and no GPU (ldx.gpu is false in the test config).
+      - name: Dry-run (LDX demux)
+        run: pixi run dry-run-ldx
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.8.1
+      - name: Stage placeholder POD5 inputs
+        run: |
+          for s in sample1 sample2; do
+            mkdir -p ".tests/$s/pod5"
+            touch ".tests/$s/pod5/placeholder.pod5"
+          done
+      - run: pixi run -e test pytest tests/ -v
