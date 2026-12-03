@@ -105,6 +105,15 @@ sample1    /path/to/run1
 sample2    /path/to/run2
 ```
 
+An optional third column is a file of read ids (one per line). Only those reads are
+basecalled (`dorado --read-ids`), which pulls one sample out of a pooled run that was
+demultiplexed elsewhere. Set `merge_pod5: false` to symlink the source pod5 files
+instead of writing a merged copy of the signal data:
+
+```
+sample1    /path/to/pooled/run    /path/to/sample1.read_ids.txt
+```
+
 Or YAML, when demultiplexing:
 
 ```yaml

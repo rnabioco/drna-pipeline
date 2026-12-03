@@ -116,28 +116,41 @@ def get_minimap2_preset():
 
 
 def parse_samples_tsv(fl):
-    """Parse TSV-format sample file (sample_id, data_path)."""
+    """
+    Parse TSV-format sample file (sample_id, data_path[, read_ids]).
+
+    The optional third column is a newline-delimited file of read ids; only those
+    reads are basecalled (dorado --read-ids). Use it to pull one sample out of a
+    pooled run that was demultiplexed elsewhere, without copying any signal.
+    """
     samples = {}
     with open(fl) as f:
         for l in f:
             line = l.rstrip()
             if not line or line.startswith("#"):
                 continue
-            try:
-                sample, path = line.split()
-            except ValueError:
+            fields = line.split()
+            if len(fields) not in (2, 3):
                 print(
-                    "samples file must have 2 columns, sample_id and data_path, separated by whitespace",
+                    "samples file must have 2 or 3 columns, sample_id, data_path and "
+                    "optional read_ids, separated by whitespace",
                     file=sys.stderr,
                 )
                 sys.exit(f"found {line}")
+            sample, path = fields[:2]
+            read_ids = fields[2] if len(fields) == 3 else None
             if sample in samples:
+                if read_ids != samples[sample]["read_ids"]:
+                    sys.exit(
+                        f"sample {sample} lists different read_ids files across rows"
+                    )
                 samples[sample]["path"].add(path)
             else:
                 samples[sample] = {
                     "path": {path},
                     "barcode": None,
                     "run_id": None,
+                    "read_ids": read_ids,
                 }
     return samples
 
@@ -632,11 +645,21 @@ def get_sample_pod5(wildcards):
     If demux is enabled and sample has a barcode, use the split POD5.
     Otherwise, use the merged POD5 from the merge_pods rule.
     """
-    if sample_needs_demux(wildcards.sample):
-        return os.path.join(
-            outdir, "demux", "pod5", wildcards.sample, f"{wildcards.sample}.pod5"
-        )
-    return os.path.join(outdir, "pod5", wildcards.sample, f"{wildcards.sample}.pod5")
+    return _sample_pod5_path(wildcards.sample)
+
+
+def merge_pod5_enabled():
+    """`merge_pod5: false` stages symlinks to the source pod5s instead of a merged copy."""
+    return bool(config.get("merge_pod5", True))
+
+
+def _sample_pod5_path(sample):
+    """POD5 input of one sample: split file (demux), merged file, or a directory of links."""
+    if sample_needs_demux(sample):
+        return os.path.join(outdir, "demux", "pod5", sample, f"{sample}.pod5")
+    if not merge_pod5_enabled():
+        return os.path.join(outdir, "pod5", sample, "links")
+    return os.path.join(outdir, "pod5", sample, f"{sample}.pod5")
 
 
 def get_all_final_bams():
@@ -649,15 +672,7 @@ def get_all_final_bams():
 
 def get_all_sample_pod5s():
     """Return list of the per-sample POD5 file each sample's signal derives from."""
-    pod5_paths = []
-    for sample in samples.keys():
-        if sample_needs_demux(sample):
-            pod5_paths.append(
-                os.path.join(outdir, "demux", "pod5", sample, f"{sample}.pod5")
-            )
-        else:
-            pod5_paths.append(os.path.join(outdir, "pod5", sample, f"{sample}.pod5"))
-    return pod5_paths
+    return [_sample_pod5_path(sample) for sample in samples.keys()]
 
 
 rule generate_squiggy_session:
