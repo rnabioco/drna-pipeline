@@ -1,5 +1,7 @@
 # drna-pipeline
 
+**Documentation: <https://rnabioco.github.io/drna-pipeline/>**
+
 A Snakemake pipeline for processing Oxford Nanopore direct RNA (dRNA) sequencing
 data: basecalling with modification calls, spliced or transcriptome alignment,
 per-position modification pileups, and coverage.

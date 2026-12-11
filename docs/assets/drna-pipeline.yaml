@@ -1,0 +1,81 @@
+# Hand-written slitherFlow spec for the front-page diagram (a conceptual map, not
+# the raw rule graph: `slitherflow auto` over this repo is unreadable).
+# Re-render with:  pixi run -e docs diagram
+
+title: "drna-pipeline"
+subtitle: "Snakemake  ·  Oxford Nanopore direct RNA"
+palette: okabe-ito
+theme: auto
+
+input: {label: "Input", sublabel: "Raw signal", file: "POD5"}
+
+lines:
+  process:
+    name: "Basecall and align"
+    color: "#0072B2"
+    row: 0
+    from: input
+    stations:
+      - {name: "Stage POD5", tool: "merge or symlink", rule: merge_pods}
+      - {name: "Basecall", tool: "dorado: mods + poly(A)", rule: rebasecall}
+      - {name: "To FASTQ", tool: "samtools", rule: ubam_to_fastq}
+      - {name: "Align", tool: "minimap2", rule: minimap2_align}
+      - {name: "Finalize", tool: "BAM", rule: finalize_bam, label: above}
+
+  wdx:
+    name: "WarpDemuX demux"
+    color: "#E69F00"
+    optional: true
+    row: -1.5
+    from: input
+    to: {line: process, station: "Basecall"}
+    stations:
+      - {name: "WarpDemuX", tool: "signal barcodes", rule: warpdemux}
+      - {name: "Split POD5", tool: "pod5 filter", rule: split_pod5}
+
+  ldx:
+    name: "LDX demux"
+    color: "#D55E00"
+    optional: true
+    row: -2.8
+    from: input
+    to: {line: process, station: "To FASTQ"}
+    stations:
+      - {name: "LDX demux", tool: "escpod", rule: escapepod_demux}
+      - {name: "Basecall run", tool: "dorado, once", rule: rebasecall_ldx_run}
+      - {name: "Split uBAM", tool: "per sample", rule: split_ldx_ubam}
+
+  mods:
+    name: "Modifications"
+    color: "#009E73"
+    row: -1.1
+    from: {line: process, station: "Finalize"}
+    to: terminus
+    stations:
+      - {name: "Modkit pileup", tool: "modkit", gap: 50, rule: modkit_pileup}
+      - {name: "Modkit extract", tool: "modkit", optional: true, rule: modkit_extract}
+
+  coverage:
+    name: "Coverage"
+    color: "#E69F00"
+    row: 1.0
+    from: {line: process, station: "Finalize"}
+    to: terminus
+    stations:
+      - {name: "Coverage", tool: "deepTools", gap: 50, rule: bam_to_coverage}
+
+  qc:
+    name: "Quality control"
+    color: "#CC79A7"
+    row: 2.1
+    from: {line: process, station: "Finalize"}
+    to: terminus
+    stations:
+      - {name: "Read QC", gap: 50, tool: "length, quality", rule: read_qc}
+      - {name: "Basecall error", tool: "bcerror", rule: base_calling_error}
+      - {name: "Read attrition", tool: "per-stage counts", rule: read_attrition}
+
+terminus: {name: "QC report", sublabel: "Quarto", row: 0, file: "HTML", rule: render_qc_report}
+
+footnote: >-
+  Dashed lines are optional: pick WarpDemuX or LDX for pooled runs, and turn modkit extract on in the config.
