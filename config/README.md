@@ -20,10 +20,10 @@ needs them. It accepts:
 | tier | directories removed | notes |
 | --- | --- | --- |
 | `cascade` | `bam/aln`, `bam/tagged` | near-duplicate copies of `bam/final`; cheapest win |
-| `basecall` | `bam/rebasecall` | GPU-hours to regenerate |
+| `basecall` | `bam/rebasecall`, `bam/rebasecall_run` | GPU-hours to regenerate |
 | `fastq` | `fq/` | cheap to regenerate from the rebasecalled uBAM |
 | `merged_pod5` | `pod5/` | merged per-sample POD5 |
-| `demux_scratch` | `demux/warpdemux_output`, `demux/read_ids` | WarpDemuX scratch |
+| `demux_scratch` | `demux/warpdemux_output`, `demux/read_ids` | WarpDemuX and LDX scratch (read-id lists; LDX's `classifications.csv` is kept) |
 | `split_pod5` | `demux/pod5` | per-sample POD5 after barcode splitting |
 
 Always kept: `summary/`, `bam/final/`, `reference/`, `logs/`, and the JSON
@@ -110,3 +110,25 @@ without them.
 
 The older `modkit.extract_calls` / `modkit.extract_full` booleans are a hard
 error rather than a silent no-op, so a stale config surfaces immediately.
+
+## LDX demultiplexing
+
+`ldx:` in `config-base.yml` enables escapepod demultiplexing (alternative to
+`warpdemux`). Per-run flow: `escapepod_demux` (raw POD5 → `.p5s` sidecar +
+`demux/read_ids/<run>/classifications.csv`) → `ldx_run_read_ids` →
+`rebasecall_ldx_run` (dorado once over the run, limited to assigned reads) →
+`extract_ldx_sample_reads` → `split_ldx_run` → `split_ldx_ubam`, which lands each
+sample's uBAM at `bam/rebasecall/<sample>/<sample>.rbc.bam`, the same path the
+non-demux `rebasecall` rule writes.
+
+- `model` must be a CRF bundle directory; the retired `nbc16` family is refused.
+  The vendored `resources/models/demux/barcode_crf_ldx16_rna004@v0.1.0` is the
+  default.
+- Sample barcodes are checked against the bundle's own names at DAG-build time.
+- `gpu: true` requires `escpod:` to name a GPU-enabled build; it never falls back
+  to the CPU silently.
+- `min_crf_margin` / `min_crf_prob` are unset by default (no operating point has
+  been measured on dRNA data); `ref_scores` must stay on if either is set.
+- The sidecar (`<run>/pod5.p5s`) is written beside the raw POD5. Re-demuxing
+  replaces it in place. If a POD5 is replaced under the same name, delete the
+  sidecar and re-run with `--forcerun escapepod_demux`.

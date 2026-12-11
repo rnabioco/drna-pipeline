@@ -60,9 +60,30 @@ def maybe_temp(path, tier="cascade"):
     return temp(path) if tier in _enabled_cleanup_tiers() else path
 
 
-def is_demux_enabled():
-    """Check if WarpDemuX demultiplexing is enabled in config."""
+def is_warpdemux_enabled():
+    """Check if WarpDemuX (WDX) demultiplexing is enabled in config."""
     return config.get("warpdemux", {}).get("enabled", False)
+
+
+def is_ldx_enabled():
+    """Check if escapepod CRF (LDX) demultiplexing is enabled in config."""
+    return config.get("ldx", {}).get("enabled", False)
+
+
+def is_demux_enabled():
+    """Check if any signal-level barcode demultiplexing backend is enabled.
+
+    The two backends are mutually exclusive: they fill the same per-sample
+    `barcode` field and their rules write the same outputs (read-id lists,
+    per-sample uBAM, per-run demux summary), so enabling both would make the DAG
+    ambiguous.
+    """
+    if is_warpdemux_enabled() and is_ldx_enabled():
+        sys.exit(
+            "Config enables both `warpdemux` and `ldx` demultiplexing. "
+            "These are alternative backends for the same step: enable exactly one."
+        )
+    return is_warpdemux_enabled() or is_ldx_enabled()
 
 
 # Reference helpers live here (rather than in drna-reference.smk) because
@@ -635,16 +656,44 @@ def get_modkit_threshold_opts():
 
 
 def sample_needs_demux(sample):
-    """Check if a sample needs demultiplexing (has barcode assigned)."""
-    return is_demux_enabled() and samples[sample].get("barcode") is not None
+    """Check if a sample is routed by WarpDemuX, i.e. has its own split POD5.
+
+    LDX samples have a barcode too but no POD5 of their own: the split happens on
+    the basecalled uBAM, so see sample_is_ldx.
+    """
+    return is_warpdemux_enabled() and samples[sample].get("barcode") is not None
+
+
+def sample_is_ldx(sample):
+    """Check if a sample is demultiplexed by the escapepod (LDX) backend."""
+    return is_ldx_enabled() and samples[sample].get("barcode") is not None
+
+
+def get_ldx_pod5_source(sample):
+    """Raw signal of an LDX sample: the run's one POD5 directory, else its files.
+
+    There is no per-sample POD5 on the LDX path, and none is written: every
+    sample of a run points at the run's own signal.
+    """
+    # Not get_run_pod5_dirs(): that lives in demux.smk, which is included after
+    # this file, and the squiggy rule below calls this at parse time.
+    run_path = sorted(samples[sample]["path"])[0]
+    dirs = [
+        os.path.join(run_path, d)
+        for d in ("pod5_pass", "pod5_fail", "pod5")
+        if os.path.isdir(os.path.join(run_path, d))
+    ]
+    return dirs[0] if len(dirs) == 1 else list(samples[sample]["raw_files"])
 
 
 def get_sample_pod5(wildcards):
     """
-    Return the correct POD5 path for a sample.
-    If demux is enabled and sample has a barcode, use the split POD5.
-    Otherwise, use the merged POD5 from the merge_pods rule.
+    Return the signal store of a sample.
+    LDX: the raw run. WarpDemuX with a barcode: the split POD5. Otherwise the
+    merged POD5 from the merge_pods rule (or a directory of links).
     """
+    if sample_is_ldx(wildcards.sample):
+        return get_ldx_pod5_source(wildcards.sample)
     return _sample_pod5_path(wildcards.sample)
 
 
@@ -672,7 +721,15 @@ def get_all_final_bams():
 
 def get_all_sample_pod5s():
     """Return list of the per-sample POD5 file each sample's signal derives from."""
-    return [_sample_pod5_path(sample) for sample in samples.keys()]
+    paths = []
+    for sample in samples.keys():
+        if sample_is_ldx(sample):
+            src = get_ldx_pod5_source(sample)
+            found = [src] if isinstance(src, str) else src
+        else:
+            found = [_sample_pod5_path(sample)]
+        paths.extend(p for p in found if p not in paths)
+    return paths
 
 
 rule generate_squiggy_session:

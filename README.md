@@ -28,8 +28,20 @@ read length/quality/completeness distributions, a read attrition table, and an
 optional Squiggy session file. QC reports are rendered separately with quarto —
 see [QC reports](#qc-reports).
 
-With `warpdemux.enabled: true`, signal-level demultiplexing runs first and splits
-the POD5 per sample before basecalling.
+Pooled runs can be demultiplexed by one of two alternative backends (enable at
+most one; enabling both is an error):
+
+- `warpdemux.enabled: true` — WarpDemuX classifies from raw signal and the POD5
+  is split per sample before basecalling.
+- `ldx.enabled: true` — escapepod's CRF barcode basecaller (LDX barcodes,
+  `ldx01`..`ldx16`) records each read's barcode in a sidecar beside the raw
+  POD5. The run is basecalled once, whole, and the resulting uBAM is cut per
+  sample, so no POD5 is ever copied or split. Needs `escpod` (>= 0.19) on PATH
+  (or `ldx.escpod`); `pixi run dry-run-ldx` exercises it on a committed fixture.
+  The aa-tRNA-seq pipeline's 5' FDX index and 3' EDX adapter split are not
+  supported here.
+
+Barcoded samples are given in a YAML samples file (`samples: {name: "ldx01"}`).
 
 ## Setup
 

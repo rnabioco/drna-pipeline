@@ -129,3 +129,38 @@ set-resources:
     runtime: "1h"
     mem_mb: 8000
     cpus_per_task: 1
+
+  # LDX (escapepod) demux: one pass over the raw POD5, CPU unless ldx.gpu is set
+  escapepod_demux:
+    runtime: "6h"
+    mem_mb: 32000
+    cpus_per_task: 16
+
+  ldx_run_read_ids:
+    runtime: "1h"
+    mem_mb: 16000
+    cpus_per_task: 1
+
+  # Whole-run dorado pass; same GPU placement as rebasecall
+  rebasecall_ldx_run:
+    slurm_partition: gpu
+    slurm_account: gpu_rbi
+    gres: "gpu:1"
+    runtime: "24h"
+    mem_mb: 48000
+    cpus_per_task: 4
+
+  ldx_split_parent_map:
+    runtime: "2h"
+    mem_mb: 4000
+    cpus_per_task: 4
+
+  extract_ldx_sample_reads:
+    runtime: "1h"
+    mem_mb: 16000
+    cpus_per_task: 1
+
+  split_ldx_run:
+    runtime: "4h"
+    mem_mb: 8000
+    cpus_per_task: 4

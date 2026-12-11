@@ -1,0 +1,16 @@
+# Test samples for LDX (escapepod) demultiplexing.
+#
+# Points at the committed fixture: a real pooled barcoded run cut down to 415
+# reads, see .tests/fixtures/ldx-demux/README.md. Populations:
+#
+#   ldx01        -> ldx01_a
+#   ldx02        -> ldx02_a
+#   ldx08        -> ldx08_a
+#   ldx05        -> claimed by no sample, so demux must route it nowhere
+#   unclassified -> reads the CRF could not call
+runs:
+  - path: .tests/fixtures/ldx-demux/run
+    samples:
+      ldx01_a: "ldx01"
+      ldx02_a: "ldx02"
+      ldx08_a: "ldx08"

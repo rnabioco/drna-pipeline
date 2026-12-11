@@ -1,0 +1,24 @@
+# End-to-end test config for LDX (escapepod) demultiplexing.
+#
+#   pixi run dry-run-ldx      # DAG only; needs no GPU and no data beyond the fixture
+#   pixi run test-ldx         # runs end to end (needs a GPU for dorado)
+#
+# Unlike config-demux-test.yml this one is backed by a real pooled barcoded run
+# (.tests/fixtures/ldx-demux), so it can run to completion.
+samples: config/samples-ldx-test.yml
+output_directory: ".tests/outputs-ldx"
+
+# The fixture is human tRNA-adjacent donor data with no dRNA transcriptome of its
+# own; alignment is not what this config exercises, only routing to per-sample uBAMs.
+fasta: "resources/ref/test-transcripts.fa"
+
+alignment:
+  mode: "transcriptome"
+
+ldx:
+  enabled: true
+  # CPU: CI has no GPU. `model` is deliberately unset so the test exercises
+  # whatever config-base.yml ships as the default.
+  gpu: false
+  # ~59 ms CPU per read; 415 reads is well under a CPU-minute at any thread count.
+  threads: 4
