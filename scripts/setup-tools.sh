@@ -18,6 +18,16 @@ CUDA_VERSION="${CUDA_VERSION:-cu124}"
 DORADO_DIR="${REPO_ROOT}/resources/tools/dorado/${DORADO_VERSION}"
 MODEL_DIR="${REPO_ROOT}/resources/models"
 
+ESCPOD_VERSION="${ESCPOD_VERSION:-$(awk '/^escpod_version:/ {print $2}' "${REPO_ROOT}/config/config-base.yml")}"
+ESCPOD_DIR="${REPO_ROOT}/resources/tools/escpod/${ESCPOD_VERSION}"
+# Pinned checksums of the release tarballs (the release's SHA256SUMS.txt), pinned
+# rather than fetched beside the tarball so a re-tagged upstream release is caught.
+# They belong to escpod_version in config-base.yml: bump them together.
+ESCPOD_SHA256_x86_64_linux="74638516e41755e94c1b3b7d6c2df147e88798a1af37a715be7934ee1bdfcbb2"
+ESCPOD_SHA256_aarch64_linux="9a560cd29ac93974b3f8a306849e1223522f98daf84f6a7bc0bff05866e3b215"
+ESCPOD_SHA256_x86_64_darwin="0abeed9dfb084b44af0b68b705148391ba1988085b40e867fed7107fe1439060"
+ESCPOD_SHA256_aarch64_darwin="6bd57d4d452711ae2e9f12eb5b5989e89a9c1c43d10e1277de18b55e43114981"
+
 # ============================================================================
 # Helper Functions
 # ============================================================================
@@ -72,6 +82,65 @@ download_dorado() {
     echo "Dorado installed to ${DORADO_DIR}"
 }
 
+escpod_target() {
+    # Rust target triple of the release artifacts; the Linux builds are static
+    # musl, so they run whatever the host glibc.
+    local system machine
+    system=$(uname -s | tr '[:upper:]' '[:lower:]')
+    machine=$(uname -m | tr '[:upper:]' '[:lower:]')
+
+    case "${machine}" in
+        arm64|aarch64) machine="aarch64" ;;
+        x86_64|amd64|x64) machine="x86_64" ;;
+        *) echo "Error: Unsupported architecture: ${machine}" >&2; return 1 ;;
+    esac
+
+    case "${system}" in
+        linux) echo "${machine}-unknown-linux-musl" ;;
+        darwin) echo "${machine}-apple-darwin" ;;
+        *) echo "Error: Unsupported OS: ${system}" >&2; return 1 ;;
+    esac
+}
+
+download_escpod() {
+    local target url tmpfile expected actual
+    target=$(escpod_target) || return 1
+
+    case "${target}" in
+        x86_64-unknown-linux-musl)  expected="${ESCPOD_SHA256_x86_64_linux}" ;;
+        aarch64-unknown-linux-musl) expected="${ESCPOD_SHA256_aarch64_linux}" ;;
+        x86_64-apple-darwin)        expected="${ESCPOD_SHA256_x86_64_darwin}" ;;
+        aarch64-apple-darwin)       expected="${ESCPOD_SHA256_aarch64_darwin}" ;;
+        *) echo "Error: no pinned checksum for target ${target}" >&2; return 1 ;;
+    esac
+
+    url="https://github.com/rnabioco/escapepod-rs/releases/download/v${ESCPOD_VERSION}/escpod-v${ESCPOD_VERSION}-${target}.tar.gz"
+    tmpfile="$(mktemp -t escpod.XXXXXX.tar.gz)"
+
+    echo "Downloading escpod ${ESCPOD_VERSION} for ${target}..."
+    if ! curl -fL -o "${tmpfile}" "${url}"; then
+        echo "Error: Failed to download escpod from ${url}" >&2
+        rm -f "${tmpfile}"
+        return 1
+    fi
+
+    actual=$(sha256sum "${tmpfile}" | awk '{print $1}')
+    if [ "${actual}" != "${expected}" ]; then
+        echo "Error: escpod checksum mismatch for ${target}" >&2
+        echo "  expected ${expected}" >&2
+        echo "  actual   ${actual}" >&2
+        rm -f "${tmpfile}"
+        return 1
+    fi
+
+    mkdir -p "${ESCPOD_DIR}/bin"
+    # The tarball holds the bare `escpod` binary.
+    tar -xzf "${tmpfile}" -C "${ESCPOD_DIR}/bin"
+    rm -f "${tmpfile}"
+    chmod +x "${ESCPOD_DIR}/bin/escpod"
+    echo "escpod installed to ${ESCPOD_DIR}"
+}
+
 download_model() {
     local model_path="${MODEL_DIR}/${DORADO_MODEL}"
     echo "Downloading dorado model ${DORADO_MODEL}..."
@@ -101,6 +170,20 @@ if [ -d "${MODEL_DIR}/${DORADO_MODEL}" ]; then
     echo "Model already installed at ${MODEL_DIR}/${DORADO_MODEL}"
 else
     download_model
+fi
+
+# ============================================================================
+# escpod (LDX demultiplexing)
+# ============================================================================
+# `escpod demux` is the CTC-CRF barcode demultiplexer behind `ldx.enabled`. The
+# model it needs is vendored in resources/models/demux/, not downloaded. The CPU
+# build installed here is what `ldx.gpu: false` uses; a GPU build is not fetched
+# (point `ldx.escpod` at one if you set `ldx.gpu: true`).
+echo "=== Checking escpod ==="
+if [ -x "${ESCPOD_DIR}/bin/escpod" ]; then
+    echo "escpod already installed at ${ESCPOD_DIR}"
+else
+    download_escpod
 fi
 
 # ============================================================================
