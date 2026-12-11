@@ -35,6 +35,8 @@ ont-modkit = ">=0.6.1"
 # and a samtools build that stops pulling it in would break modkit_pileup with
 # a "command not found" halfway through a run.
 htslib = "*"
+# Changelog
+towncrier = "*"
 # Linting tools
 ruff = "*"
 yamllint = "*"
@@ -62,6 +64,9 @@ clean-test = { cmd = "snakemake clean --configfile=config/config-test.yml --core
 # Development
 fmt = { cmd = "snakefmt workflow/Snakefile workflow/rules/*.smk", description = "Format Snakemake files" }
 dag = { cmd = "snakemake --configfile=config/config-test.yml --dag | dot -Tpng > workflow/workflow_dag.png", description = "Generate workflow DAG image" }
+# Changelog (towncrier; fragments live in changelog.d/)
+changelog-draft = { cmd = "towncrier build --draft --version NEXT", description = "Preview the next release notes from changelog.d/" }
+changelog-build = { cmd = "towncrier build --yes --version", description = "Write CHANGELOG.md for a release: pixi run changelog-build X.Y.Z" }
 # Linting
 lint-snakefmt = { cmd = "snakefmt --check workflow/", description = "Check Snakemake formatting" }
 lint-python = { cmd = "ruff check workflow/scripts/ && ruff format --check workflow/scripts/", description = "Lint and check Python formatting" }
