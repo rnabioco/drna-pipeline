@@ -4,6 +4,10 @@ version = "0.2.0"
 description = "Snakemake pipeline for analyzing Oxford Nanopore direct RNA (dRNA) sequencing data"
 channels = ["conda-forge", "bioconda"]
 platforms = ["linux-64"]
+# The conda-pypi mapping service is not needed (the only PyPI dependency is
+# zensical, in the docs feature, whose deps are pure PyPI) and is unreachable
+# from some networks.
+conda-pypi-map = { conda-forge = false, bioconda = false }
 
 [dependencies]
 # Core bioinformatics tools
@@ -120,7 +124,26 @@ bioconductor-complexheatmap = ">=2.10"
 render-qc = { cmd = "snakemake render_all_qc_reports --configfile=config/config-test.yml --cores 1", description = "Render QC reports for the test run" }
 dry-run-qc = { cmd = "snakemake -n render_all_qc_reports --configfile=config/config-test.yml", description = "Dry run the QC report DAG" }
 
+# Documentation (zensical site, published to GitHub Pages by .github/workflows/docs.yml)
+[feature.docs.dependencies]
+python = ">=3.10"
+uv = "*"
+
+[feature.docs.pypi-dependencies]
+zensical = "==0.1.6"
+
+[feature.docs.tasks]
+docs-build = { cmd = "zensical build", description = "Build the docs site into site/" }
+docs-serve = { cmd = "zensical serve", description = "Serve the docs site locally with live reload" }
+# --clean forces a cold cache: zensical's incremental cache makes --strict link
+# validation nondeterministic, so the CI gate checks a fresh one.
+docs-check = { cmd = "zensical build --clean --strict", description = "Mirror the CI docs gate" }
+# slitherFlow is pinned to a commit and run on demand, not installed. It needs no
+# Snakemake here: the map is the hand-written spec, not the rule graph.
+diagram = { cmd = "uvx --from git+https://github.com/mikemartinez99/slitherFlow@49d9aa6f77b469fcf00f9df59b21df8ace583803 slitherflow render docs/assets/drna-pipeline.yaml -o docs/assets/drna-pipeline.svg", description = "Re-render the front-page diagram from docs/assets/drna-pipeline.yaml" }
+
 [environments]
 default = []
 test = ["test"]
 report = ["report"]
+docs = { features = ["docs"], no-default-feature = true }

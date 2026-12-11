@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2655 979" width="2655" height="979">
+<style>@media (prefers-color-scheme: dark) { .fill-background { fill: #0d1117 } .stroke-background { stroke: #0d1117 } .fill-ink { fill: #e6edf3 } .stroke-ink { stroke: #e6edf3 } .fill-muted { fill: #9198a1 } .stroke-muted { stroke: #9198a1 } .fill-faint { fill: #6e7681 } .stroke-faint { stroke: #6e7681 } .fill-rule { fill: #3d444d } .stroke-rule { stroke: #3d444d } }</style>
+<rect width="2655" height="979" fill="#ffffff" class="fill-background"/>
+<text x="48.0" y="56.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="#1f2328" text-anchor="start" class="fill-ink">drna-pipeline</text>
+<text x="48.0" y="84.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#59636e" text-anchor="start" class="fill-muted">Snakemake  ·  Oxford Nanopore direct RNA</text>
+<path d="M86.0,490.0 L86.0,507.0 Q86.0,524.0 103.0,524.0 L1724.0,524.0" fill="none" stroke="#0072B2" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1724.0,524.0 L1851.4,396.6 Q1867.0,381.0 1889.0,381.0 L2458.0,381.0 Q2480.0,381.0 2480.0,403.0 L2480.0,497.0" fill="none" stroke="#009E73" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1724.0,524.0 L1838.4,638.4 Q1854.0,654.0 1876.0,654.0 L2459.0,654.0 Q2481.0,654.0 2481.0,632.0 L2481.0,551.0" fill="none" stroke="#E69F00" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1724.0,524.0 L1981.4,781.4 Q1997.0,797.0 2019.0,797.0 L2471.0,797.0 Q2493.0,797.0 2493.0,775.0 L2493.0,551.0" fill="none" stroke="#CC79A7" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M86.0,490.0 L86.0,351.0 Q86.0,329.0 108.0,329.0 L544.0,329.0 Q566.0,329.0 581.6,344.6 L753.0,516.0" fill="none" stroke="#ffffff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" class="stroke-background"/>
+<path d="M86.0,490.0 L86.0,351.0 Q86.0,329.0 108.0,329.0 L544.0,329.0 Q566.0,329.0 581.6,344.6 L753.0,516.0" fill="none" stroke="#E69F00" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16 9"/>
+<path d="M86.0,490.0 L86.0,182.0 Q86.0,160.0 108.0,160.0 L964.0,160.0 Q986.0,160.0 1001.6,175.6 L1342.0,516.0" fill="none" stroke="#ffffff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" class="stroke-background"/>
+<path d="M86.0,490.0 L86.0,182.0 Q86.0,160.0 108.0,160.0 L964.0,160.0 Q986.0,160.0 1001.6,175.6 L1342.0,516.0" fill="none" stroke="#D55E00" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16 9"/>
+<circle cx="341.0" cy="524.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="341.0" y="560.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Stage POD5</text>
+<text x="341.0" y="577.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">merge or symlink</text>
+<circle cx="761.0" cy="524.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="761.0" y="560.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Basecall</text>
+<text x="761.0" y="577.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">dorado: mods + poly(A)</text>
+<circle cx="1350.0" cy="524.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="1350.0" y="560.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">To FASTQ</text>
+<text x="1350.0" y="577.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">samtools</text>
+<circle cx="1537.0" cy="524.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="1537.0" y="560.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Align</text>
+<text x="1537.0" y="577.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">minimap2</text>
+<circle cx="1724.0" cy="524.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="1724.0" y="490.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Finalize</text>
+<text x="1724.0" y="507.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">BAM</text>
+<circle cx="341.0" cy="329.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="341.0" y="295.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">WarpDemuX</text>
+<text x="341.0" y="312.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">signal barcodes</text>
+<circle cx="528.0" cy="329.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="528.0" y="295.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Split POD5</text>
+<text x="528.0" y="312.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">pod5 filter</text>
+<circle cx="341.0" cy="160.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="341.0" y="126.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">LDX demux</text>
+<text x="341.0" y="143.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">escpod</text>
+<circle cx="528.0" cy="160.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="528.0" y="126.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Basecall run</text>
+<text x="528.0" y="143.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">dorado, once</text>
+<circle cx="715.0" cy="160.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="715.0" y="126.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Split uBAM</text>
+<text x="715.0" y="143.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">per sample</text>
+<circle cx="1977.0" cy="381.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="1977.0" y="347.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Modkit pileup</text>
+<text x="1977.0" y="364.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">modkit</text>
+<circle cx="2117.0" cy="381.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" stroke-dasharray="4 3" class="fill-background stroke-ink"/>
+<text x="2117.0" y="347.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Modkit extract</text>
+<text x="2117.0" y="364.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">modkit · optional</text>
+<circle cx="2015.3" cy="654.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="2015.3" y="690.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Coverage</text>
+<text x="2015.3" y="707.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">deepTools</text>
+<circle cx="2107.0" cy="797.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="2107.0" y="833.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Read QC</text>
+<text x="2107.0" y="850.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">length, quality</text>
+<circle cx="2247.0" cy="797.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="2247.0" y="833.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Basecall error</text>
+<text x="2247.0" y="850.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">bcerror</text>
+<circle cx="2387.0" cy="797.0" r="11" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="2387.0" y="833.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Read attrition</text>
+<text x="2387.0" y="850.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">per-stage counts</text>
+<rect x="2469.0" y="492.0" width="36" height="64.0" rx="18.0" fill="#ffffff" stroke="#1f2328" stroke-width="3.2" class="fill-background stroke-ink"/>
+<text x="2518.0" y="520.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#1f2328" text-anchor="start" class="fill-ink">QC report</text>
+<text x="2518.0" y="539.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start" class="fill-muted">Quarto</text>
+<path d="M47.0,495.0 H80.0 L93.0,508.0 V553.0 H47.0 Z" fill="#ffffff" stroke="#1f2328" stroke-width="2.2" stroke-linejoin="round" class="fill-background stroke-ink"/>
+<path d="M80.0,495.0 V508.0 H93.0" fill="none" stroke="#1f2328" stroke-width="2.2" stroke-linejoin="round" class="stroke-ink"/>
+<rect x="42.0" y="522.0" width="56.0" height="18" rx="3" fill="#57606a"/>
+<text x="70.0" y="536.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" class="">POD5</text>
+<text x="70.0" y="575.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#1f2328" text-anchor="middle" class="fill-ink">Input</text>
+<text x="70.0" y="591.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="middle" class="fill-muted">Raw signal</text>
+<path d="M2510.8,551.0 L2534.0,577.4" fill="none" stroke="#8c959f" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" class="stroke-faint"/>
+<path d="M2538.0,579.0 H2571.0 L2584.0,592.0 V637.0 H2538.0 Z" fill="#ffffff" stroke="#1f2328" stroke-width="2.2" stroke-linejoin="round" class="fill-background stroke-ink"/>
+<path d="M2571.0,579.0 V592.0 H2584.0" fill="none" stroke="#1f2328" stroke-width="2.2" stroke-linejoin="round" class="stroke-ink"/>
+<rect x="2533.0" y="606.0" width="56.0" height="18" rx="3" fill="#009E73"/>
+<text x="2561.0" y="620.0" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" class="">HTML</text>
+<line x1="48" y1="878.8" x2="2606.7" y2="878.8" stroke="#d0d7de" stroke-width="1.5" class="stroke-rule"/>
+<line x1="48" y1="914.8" x2="94" y2="914.8" stroke="#0072B2" stroke-width="7" stroke-linecap="round"/>
+<text x="106.0" y="919.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start" class="fill-ink">Basecall and align</text>
+<line x1="269.56" y1="914.8" x2="315.56" y2="914.8" stroke="#E69F00" stroke-width="7" stroke-linecap="round" stroke-dasharray="16 9"/>
+<text x="327.6" y="919.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start" class="fill-ink">WarpDemuX demux (optional)</text>
+<line x1="550.48" y1="914.8" x2="596.48" y2="914.8" stroke="#D55E00" stroke-width="7" stroke-linecap="round" stroke-dasharray="16 9"/>
+<text x="608.5" y="919.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start" class="fill-ink">LDX demux (optional)</text>
+<line x1="786.88" y1="914.8" x2="832.88" y2="914.8" stroke="#009E73" stroke-width="7" stroke-linecap="round"/>
+<text x="844.9" y="919.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start" class="fill-ink">Modifications</text>
+<line x1="971.34" y1="914.8" x2="1017.34" y2="914.8" stroke="#E69F00" stroke-width="7" stroke-linecap="round"/>
+<text x="1029.3" y="919.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start" class="fill-ink">Coverage</text>
+<line x1="1118.7" y1="914.8" x2="1164.7" y2="914.8" stroke="#CC79A7" stroke-width="7" stroke-linecap="round"/>
+<text x="1176.7" y="919.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start" class="fill-ink">Quality control</text>
+<circle cx="1328.0" cy="914.8" r="9" fill="#ffffff" stroke="#1f2328" stroke-width="3" class="fill-background stroke-ink"/>
+<text x="1345.0" y="919.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start" class="fill-ink">Step</text>
+<circle cx="1414.68" cy="914.8" r="9" fill="#ffffff" stroke="#1f2328" stroke-width="3" stroke-dasharray="4 3" class="fill-background stroke-ink"/>
+<text x="1431.7" y="919.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start" class="fill-ink">Optional step</text>
+<text x="48.0" y="948.8" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#59636e" text-anchor="start" class="fill-muted">Dashed lines are optional: pick WarpDemuX or LDX for pooled runs, and turn modkit extract on in the config.</text>
+</svg>
