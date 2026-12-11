@@ -21,7 +21,7 @@ belong here.
 
 ```bash
 pixi install
-pixi run setup   # one-time: dorado, models, remora, pod5, WarpDemuX (single node)
+pixi run setup   # one-time: dorado, models, escpod, remora, pod5, WarpDemuX (single node)
 ```
 
 ## Running
@@ -74,7 +74,9 @@ if both are on). WarpDemuX splits the POD5 per sample; LDX writes no POD5 at all
 it basecalls the run once and splits the uBAM, landing each sample at the path
 `rebasecall` would use (`ruleorder` + `ldx_sample_constraint()` pick the winner).
 LDX is single-axis by design: the aa-tRNA-seq pipeline's FDX (5' index) and EDX
-(3' adapter) machinery does not belong here. Tests: `tests/`, `pixi run dry-run-ldx`.
+(3' adapter) machinery does not belong here. `escpod` is pinned by `escpod_version` in `config-base.yml` (checksums in
+`scripts/setup-tools.sh`) and installed by `pixi run setup`; the CRF model is vendored under
+`resources/models/demux/`, not downloaded. Tests: `tests/`, `pixi run dry-run-ldx`.
 
 ### modkit
 
